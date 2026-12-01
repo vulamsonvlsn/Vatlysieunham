@@ -9341,7 +9341,7 @@ let syncTsSourceFromManagement;
 
 /* ---------- 35. HS mới – nguồn và ghi chú từ phòng tuyển sinh ---------- */
 (()=>{
-  const canEdit=()=>String(ME()).normalize('NFC')==='Trương Thùy Trang';
+  const canEdit=()=>['Trương Thùy Trang','Nguyễn Lệ Thủy'].includes(String(ME()).normalize('NFC'));
   const origin='do phòng tuyển sinh chuyển sang';
   const previousForm=window.hmForm;
   window.hmForm=function(h){
