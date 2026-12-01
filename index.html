@@ -512,7 +512,7 @@ async function boot(){
   }catch(e){BOOTING=false;bootCard('<p class="lgerr">Không tải được dữ liệu: '+msgOf(e).replace(/</g,'&lt;')+'</p><button class="btn pri" onclick="location.reload()">Thử lại</button><button class="btn ghost" onclick="logout()">Đăng xuất</button>')}
 }
 function startApp(BOOT){
-const D=BOOT.D||{staff:[],classes:[],hist:{},kem:[],de:{},mo:{},mentors:{}};const PROD=true;
+const D=BOOT.D||{staff:[],classes:[],hist:{},kem:[],de:{},mo:{},mentors:{}};const PROD=true;window.__VLSN_PROD__=PROD;
 document.getElementById('logo').src='data:image/jpeg;base64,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';
 let NOW=new Date();
 const THU=['T2','T3','T4','T5','T6','T7','CN'];
@@ -3959,7 +3959,11 @@ async function persist(){
   if(SAVING){schedulePersist();return}
   const cur=collectAll();const ups=[],dels=[];
   cur.forEach((v,k)=>{if(SNAP.get(k)!==v.j&&REJ.get(k)!==v.j)ups.push({k,c:v.c,id:v.id,j:v.j})});
-  SNAP.forEach((j,k)=>{if(!cur.has(k)&&REJ.get(k)!=='')dels.push(k)});
+  SNAP.forEach((j,k)=>{
+    const sep=k.indexOf('|'),c=k.slice(0,sep),id=k.slice(sep+1);
+    const managed=c==='kv'?KV_KEYS.includes(id):Object.hasOwn(ARR,c)||['classes','sess','dt','so','ltc','fb'].includes(c);
+    if(managed&&!cur.has(k)&&REJ.get(k)!=='')dels.push(k);
+  });
   if(!ups.length&&!dels.length){DIRTY=false;SAVE_ERR='';saveStatus();return}
   SAVING=true;saveStatus();
   try{
@@ -6851,9 +6855,12 @@ function newProj2(){
    <div class="muted pjNote" style="font-size:12.5px">Gia sư: mỗi buổi người phụ trách phải nhập nhận xét, điểm kiểm tra và ảnh bài kiểm tra mới hoàn thành buổi. Dự án hoàn thành khi tất cả các buổi hoàn thành. Chỉ quản lý sửa được nội dung và ngày giờ.</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tạo dự án</button></div>`);
   const tb=D1('#pj_rows');
-  const draw=()=>{tb.innerHTML=Dr.rows.map((r,i)=>`<tr data-r="${i}"><td><b>${i+1}</b></td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" placeholder="Nội dung buổi ${i+1}" aria-label="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" aria-label="Người phụ trách buổi ${i+1}">${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" aria-label="Ngày buổi ${i+1}"></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" aria-label="Giờ bắt đầu buổi ${i+1}" style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" aria-label="Giờ kết thúc buổi ${i+1}" style="min-width:0"></div></td><td><button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có buổi – bấm Xếp lịch hoặc Thêm buổi.</td></tr>'};
+  const job=(r,lam=r.pt)=>({type:'giasu',lam,date:new Date(r.d+'T00:00'),bd:r.bd,kt:r.kt});
+  const draw=()=>{tb.innerHTML=Dr.rows.map((r,i)=>`<tr data-r="${i}"><td><b>${i+1}</b></td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" placeholder="Nội dung buổi ${i+1}" aria-label="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" aria-label="Người phụ trách buổi ${i+1}">${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" aria-label="Ngày buổi ${i+1}"></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" aria-label="Giờ bắt đầu buổi ${i+1}" style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" aria-label="Giờ kết thúc buổi ${i+1}" style="min-width:0"></div></td><td><button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có buổi – bấm Xếp lịch hoặc Thêm buổi.</td></tr>';
+    tb.querySelectorAll('tr[data-r]').forEach(tr=>window.freeProjectPicker?.(tr.querySelector('.pr-pt'),lam=>job(Dr.rows[+tr.dataset.r],lam),Dr.rows[+tr.dataset.r].pt));
+  };
   tb.addEventListener('input',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;const r=Dr.rows[+tr.dataset.r];const c=e.target.classList;if(c.contains('pr-nd'))r.nd=e.target.value;else if(c.contains('pr-d'))r.d=e.target.value;else if(c.contains('pr-bd'))r.bd=e.target.value;else if(c.contains('pr-kt'))r.kt=e.target.value});
-  tb.addEventListener('change',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;if(e.target.classList.contains('pr-pt')){const i=+tr.dataset.r;Dr.rows[i].pt=e.target.value;for(let j=i+1;j<Dr.rows.length;j++)if(!Dr.rows[j].pt){Dr.rows[j].pt=e.target.value}draw()}});
+  tb.addEventListener('change',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;if(e.target.classList.contains('pr-pt')){const i=+tr.dataset.r;Dr.rows[i].pt=e.target.value;for(let j=i+1;j<Dr.rows.length;j++)if(!Dr.rows[j].pt&&window.freeProjectEligible?.(job(Dr.rows[j],e.target.value))){Dr.rows[j].pt=e.target.value}draw()}});
   const syncN=()=>{const n=D1('#p_n');if(n)n.value=Dr.rows.length};
   const blank=()=>({nd:'',pt:'',d:'',bd:'',kt:''});
   tb.addEventListener('click',e=>{const b=e.target.closest('.pr-x');if(!b)return;if(Dr.rows.length<=1){toast('Dự án cần ít nhất 1 buổi');return}Dr.rows.splice(+b.closest('tr').dataset.r,1);draw();syncN()});
@@ -6879,7 +6886,8 @@ function newProj2(){
     Dr.rows.forEach(r=>{const b=mkB(new Date(r.d+'T00:00'),r.bd,r.kt);b.pid=p.id;b.lam=r.pt;b.giao=p.giao;b.noidung=r.nd||'';if(!gs)b.hs=ds.map(h=>({...h,co:false}));p.buoi.push(b)});
     S.projects.unshift(p);
     [...new Set(p.buoi.map(b=>b.lam))].forEach(n=>{const bs=p.buoi.filter(b=>b.lam===n);try{notify(n,`Bạn được giao ${bs.length} buổi ${LOAI[p.loai].toLowerCase()} ${p.hs} – ${p.lop} (${bs.map(b=>fd(b.date)).join(', ')}).`,bs[0])}catch(_){}});
-    closeMd();try{schedP()}catch(_){}location.hash='gia-su';rerender();toast(`Đã tạo dự án ${LOAI[p.loai].toLowerCase()} ${p.hs} – ${p.lop} với ${p.buoi.length} buổi`)};
+    closeMd();try{schedP()}catch(_){}location.hash='gia-su';render();toast(`Đã tạo dự án ${LOAI[p.loai].toLowerCase()} ${p.hs} – ${p.lop} với ${p.buoi.length} buổi`)};
+  window.freeProjectGuard?.(()=>Dr.rows.map(r=>job(r)));
 }
 window.newProj=newProj=newProj2;
 
@@ -6978,7 +6986,10 @@ function lotrinh2(pid){const p=(S.projects||[]).find(x=>x.id===pid);if(!p)return
    ${mg?'<div><button type="button" class="btn sm" id="lt_add">＋ Thêm buổi</button> <span class="muted" id="lt_n" style="font-size:12.5px"></span></div>':''}
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">${mg?'Hủy':'Đóng'}</button>${mg?'<button class="btn pri" id="ok">Lưu lộ trình</button>':''}</div>`);
   const tb=D1('#lt_rows');
-  const draw=()=>{tb.innerHTML=R.map((r,i)=>{const dis=r.lock?'disabled':'';return `<tr data-r="${i}"${r.lock&&mg?' style="opacity:.65" title="Buổi đã hoàn thành – không sửa"':''}><td><b>${i+1}</b>${r.b&&done(st(r.b))?'<br><span class="chip g" style="font-size:11px">xong</span>':''}</td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" ${dis} placeholder="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" ${dis}>${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" ${dis}></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" ${dis} style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" ${dis} style="min-width:0"></div></td><td>${mg&&!r.lock&&!r.rep?`<button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</td></tr>`}).join('');const n=D1('#lt_n');if(n)n.textContent=`${R.length} buổi`};
+  const job=(r,lam=r.pt)=>({type:'giasu',source:r.b,pid:p.id,hinh:r.b?.hinh,lam,date:new Date(r.d+'T00:00'),bd:r.bd,kt:r.kt});
+  const draw=()=>{tb.innerHTML=R.map((r,i)=>{const dis=r.lock?'disabled':'';return `<tr data-r="${i}"${r.lock&&mg?' style="opacity:.65" title="Buổi đã hoàn thành – không sửa"':''}><td><b>${i+1}</b>${r.b&&done(st(r.b))?'<br><span class="chip g" style="font-size:11px">xong</span>':''}</td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" ${dis} placeholder="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" ${dis}>${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" ${dis}></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" ${dis} style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" ${dis} style="min-width:0"></div></td><td>${mg&&!r.lock&&!r.rep?`<button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</td></tr>`}).join('');const n=D1('#lt_n');if(n)n.textContent=`${R.length} buổi`;
+    tb.querySelectorAll('tr[data-r]').forEach(tr=>{const r=R[+tr.dataset.r];window.freeProjectPicker?.(tr.querySelector('.pr-pt'),lam=>job(r,lam),r.b?.lam)});
+  };
   draw();
   tb.addEventListener('input',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;const r=R[+tr.dataset.r],c=e.target.classList;if(c.contains('pr-nd'))r.nd=e.target.value;else if(c.contains('pr-d'))r.d=e.target.value;else if(c.contains('pr-bd'))r.bd=e.target.value;else if(c.contains('pr-kt'))r.kt=e.target.value});
   tb.addEventListener('change',e=>{const tr=e.target.closest('tr[data-r]');if(tr&&e.target.classList.contains('pr-pt'))R[+tr.dataset.r].pt=e.target.value});
@@ -6996,7 +7007,9 @@ function lotrinh2(pid){const p=(S.projects||[]).find(x=>x.id===pid);if(!p)return
       else{const b=mkB(nd,r.bd,r.kt);b.pid=p.id;b.lam=r.pt;b.giao=p.giao;b.noidung=r.nd;if(p.loai==='ontap')b.hs=(p.dsHs||[]).map(h=>({...h,co:false}));msg.push([r.pt,`Bạn được giao buổi ${L} ${ten} ngày ${fd(b.date)} ${r.bd}–${r.kt}.`,b]);out.push(b)}});
     out.sort((a,b)=>(a.date||0)-(b.date||0));p.buoi=out;p.lam=(out[0]||{}).lam||p.lam;
     msg.forEach(([n,t,it])=>{try{notify(n,t,it)}catch(_){}});
-    closeMd();try{schedP()}catch(_){}rerender();toast(`Đã lưu lộ trình – ${out.length} buổi`)}}
+    closeMd();try{schedP()}catch(_){}rerender();toast(`Đã lưu lộ trình – ${out.length} buổi`)};
+  window.freeProjectGuard?.(()=>R.filter(r=>!r.lock).map(r=>job(r)),()=>[...R.filter(r=>!r.lock).map(r=>r.b),...del]);
+}
 window.lotrinh=lotrinh=lotrinh2;
 
 /* --- phòng quản lý: ẩn tab Kèm học sinh, Kèm nhóm --- */
@@ -8407,7 +8420,7 @@ freeModal=function(slot,who,pre){
     const lap=$('input[name=fr_k]:checked').value==='1',date=$('#fr_d');
     if(!lap&&!date.value){toast('Chọn ngày');date.focus();return}
     const entry={who:slot?.who||who||ME(),lap,thu:$('#fr_t').value,
-      d:new Date((date.value||iso(NOW))+'T00:00'),bd,kt,lyDo,ghiChu};
+      d:new Date((date.value||iso(NOW))+'T00:00'),bd,kt,lyDo,ghiChu,...($('#fr_hinh')?.value?{hinh:$('#fr_hinh').value}:{})};
     if(slot)Object.assign(slot,entry);
     else S.free.push({id:nid('fr'),...entry});
     if(typeof schedP==='function')schedP();
@@ -8434,16 +8447,21 @@ VIEWS['lich-lam-viec']=function(el){
     const slots=slotsOn(who,date).filter(s=>ovl(s.bd,s.kt,start,end));
     if(!slots.length)return html;
     cell.innerHTML=html;
-    const free=cell.content.querySelectorAll('.fs.free');
+    const free=cell.content.querySelectorAll('.fs.free:not([data-fr-busy-slot])');
+    const busySlots=[...cell.content.querySelectorAll('[data-fr-busy-slot]')];
     const tasks=timedTasks(who,date).filter(it=>ovl(it.bd,it.kt,start,end));
     let i=0;
     for(const slot of slots){
       // Bảng gốc hiện việc được giao thay cho khung trùng giờ.
       if(tasks.some(it=>ovl(it.bd,it.kt,slot.bd,slot.kt))){
-        const block=document.createElement('div');
-        block.className='fs free';
-        block.innerHTML=`${esc(hm(slot.bd))}–${esc(hm(slot.kt))} ${slotBadge(slot)}`;
-        cell.content.append(block);
+        const block=busySlots.shift();
+        if(block)block.insertAdjacentHTML('beforeend',' '+slotBadge(slot));
+        else{
+          const fallback=document.createElement('div');
+          fallback.className='fs free';
+          fallback.innerHTML=`${esc(hm(slot.bd))}–${esc(hm(slot.kt))} ${slotBadge(slot)}`;
+          cell.content.append(fallback);
+        }
       }else{
         free[i++].querySelector('.t').insertAdjacentHTML('beforeend',' '+slotBadge(slot));
       }
@@ -10159,58 +10177,150 @@ try{rerender()}catch(e){}
   const absent=a=>a==='v'||a==='p';
   const bookStudents=(so,i)=>so.st.filter(h=>h.att?.[i]!=='cu'&&
     !so.quit?.some(q=>q.st?.id!=null&&q.st.id===h.id));
-  const owesVo=(h,i)=>!absent(h.att?.[i])&&!h.vg?.[i]?.nop;
+  const vgSlots=10;
+  const vgArray=(values,convert=v=>String(v??''))=>Array.from({length:vgSlots},(_,i)=>convert(values?.[i],i));
+  const vgText=v=>String(v??'').normalize('NFC').trim().toLowerCase();
+  const vgLate=v=>vgText(v).includes('muộn');
+  const vgMissing=v=>/chưa nộp|thiếu|sơ sài|chưa ghi|chụp lại/.test(vgText(v));
+  const vgColor=v=>vgLate(v)?'late':vgMissing(v)?'missing':
+    /đã nộp|đầy đủ|vở sạch chữ đẹp/.test(vgText(v))?'done':'';
+  const vgOptions=['Đầy đủ','Vở ghi con ghi đầy đủ','Thiếu','Muộn','ĐÃ NỘP','CHƯA NỘP',
+    'Vở sạch chữ đẹp','Đầy đủ, Muộn','VỞ GHI con sơ sài, thiếu nhiều','Đầy đủ, Vở sạch chữ đẹp',
+    'Học sinh mới','Vở ghi con nộp đầy đủ','KIỂM TRA','Con thiếu hình ở: ','Con chưa ghi: ',
+    'CHỤP LẠI: vở không đúng nội dung','nghỉ'];
+  function readVo(so){
+    if(!so)return;
+    so.vgDay=vgArray(so.vgDay);
+    const normalize=h=>{
+      if(!Array.isArray(h?.vg))return;
+      h.vg=vgArray(h.vg,(v,i)=>{
+        if(v&&typeof v==='object'){
+          if(v.url)(h.vgLink??=[])[i]||=String(v.url);
+          return v.nop?'ĐÃ NỘP':'';
+        }
+        return String(v??'');
+      });
+    };
+    so.st.forEach(normalize);
+    so.quit?.forEach(q=>normalize(q.st));
+    so.moved?.forEach(m=>normalize(m.st));
+  }
+
+  const vgDate=(value,month)=>{
+    const m=String(value??'').trim().match(/^(\d{1,2})(?:\s*\/\s*(\d{1,2})(?:\s*\/\s*\d{2,4})?)?(?:\.\d+)?$/);
+    if(!m||+m[1]<1||+m[1]>31||(m[2]&&(+m[2]<1||+m[2]>12)))return null;
+    return [+m[1],+m[2]||month];
+  };
   const voChuaNop=(c,i)=>{
     const so=S.so[c.ten];
-    return c.hinh==='Online'&&so?.days[i]
-      ?bookStudents(so,i).filter(h=>owesVo(h,i)).map(fullHS):[];
+    if(c.hinh!=='Online'||!so?.days?.[i])return [];
+    readVo(so);
+    const month=+so.mk?.slice(5)||0,day=vgDate(so.days[i],month);
+    const slot=day?so.vgDay.findIndex(v=>{
+      const date=vgDate(v,month);
+      return date&&date[0]===day[0]&&(!date[1]||!day[1]||date[1]===day[1]);
+    }): -1;
+    const j=slot<0?i:slot;
+    return bookStudents(so,i).filter(h=>!absent(h.att?.[i])&&
+      (!vgText(h.vg?.[j])||vgColor(h.vg[j])==='missing')).map(fullHS);
   };
   window.voChuaNop=voChuaNop;
 
   const link=value=>String(value||'').match(/https?:\/\/[^\s<>"']+/i)?.[0].replace(/[),.;]+$/,'')||'';
   const persist=()=>{if(typeof schedulePersistSafe==='function')schedulePersistSafe()};
-  function drawVo(el,c){
-    const table=el.querySelector('.sot'),so=S.so[c.ten];
-    if(!table||!so||c.hinh!=='Online')return;
-    const ed=canEditSo(c);
-    const active=new Map(so.st.map(h=>[String(h.id),h]));
-    const headers=table.querySelector('.h3')?.cells;
-    so.days.forEach((d,i)=>{
-      if(d)headers?.[i]?.insertAdjacentHTML('beforeend','<div>Vở ghi</div>');
+  const vgStyle=document.createElement('style');
+  vgStyle.textContent=[
+    '.sot th.g-vg{background:#e8effb;color:#244775}',
+    '.sot td.vg-cell{min-width:128px;background:#fff;text-align:left}',
+    '.sot td.vg-done{background:#e4f3e5}.sot td.vg-missing{background:#fbe6e6}.sot td.vg-late{background:#fff3ce}',
+    '.sot .vg-value,.sot .vg-input{box-sizing:border-box;width:18ch;max-width:100%;font:inherit}',
+    '.sot .vg-value{display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:inherit}',
+    '.sot button.vg-value{border:0;background:transparent;text-align:left;min-height:22px;padding:0;cursor:pointer}',
+    '.sot .vg-photo{font-size:11px;margin-left:3px}',
+    '.sot .vg-day{box-sizing:border-box;width:8ch;text-align:center}'
+  ].join('\n');
+  document.head.append(vgStyle);
+
+  function drawVo(c,table){
+    if(c?.hinh!=='Online')return;
+    const so=S.so[c.ten];
+    if(!so)return;
+    readVo(so);
+    const ed=canEditSo(c),h1=table.querySelector('.h1'),h2=table.querySelector('.h2'),
+      h3=table.querySelector('.h3'),h0=table.querySelector('.h0');
+    const kt=h1?.querySelector('.g-kt');
+    if(!kt||!h2||!h3||!h0)return;
+    const columns=[...h1.cells].slice(0,kt.cellIndex).reduce((n,th)=>n+th.colSpan,0);
+    const insert=(row,i,html)=>row.cells[i].insertAdjacentHTML('beforebegin',html);
+    kt.insertAdjacentHTML('beforebegin','<th class="g-vg" colspan="11" scope="colgroup">VỞ GHI</th>');
+    insert(h0,columns-h0.cells[0].colSpan+1,'<th></th>'.repeat(vgSlots+1));
+    insert(h2,so.days.length+2+5,so.vgDay.map((_,i)=>'<th scope="col">'+(i+1)+'</th>').join('')+
+      '<th class="g-vg" rowspan="2" scope="col">Nộp muộn</th>');
+    insert(h3,so.days.length+5,so.vgDay.map((d,i)=>'<th class="vg-date">'+(ed
+      ?'<input class="vg-day" data-vg-day="'+i+'" value="'+esc(d)+'" placeholder="ngày" aria-label="Ngày vở ghi cột '+(i+1)+'">'
+      :esc(d))+'</th>').join(''));
+    h3.querySelectorAll('[data-vg-day]').forEach(input=>{
+      const i=+input.dataset.vgDay;
+      input.onchange=()=>{
+        if(!canEditSo(c)){input.value=so.vgDay[i];return}
+        so.vgDay[i]=input.value=input.value.trim();
+        persist();
+      };
     });
+    if(ed)table.closest('.sow').insertAdjacentHTML('afterend','<datalist id="so-vg-options">'+
+      vgOptions.map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>');
+    const active=new Map(so.st.map(h=>[String(h.id),h]));
     table.querySelectorAll('tbody tr[data-row]').forEach(row=>{
       const h=active.get(row.dataset.row);
       if(!h)return;
-      so.days.forEach((d,i)=>{
-        const cell=row.cells[4+i],a=h.att?.[i];
-        if(!d||!cell||a==='cu'||absent(a)||so.quit?.some(q=>q.st?.id===h.id))return;
-        const rec=h.vg?.[i],url=link(rec?.url);
-        const box=document.createElement('div');
-        box.className='sm2';
-        box.innerHTML=(ed
-          ?`<select class="sx" aria-label="Vở ghi buổi ${i+1} của ${esc(fullHS(h))}"><option value="0">Chưa nộp</option><option value="1" ${rec?.nop?'selected':''}>Đã nộp</option></select><button type="button" class="btn sm" aria-label="Sửa link vở ghi buổi ${i+1}">🔗</button>`
-          :`<span>${rec?.nop?'✓ Đã nộp':'Chưa nộp'}</span>`)+
-          (url?` <a href="${esc(url)}" target="_blank" rel="noopener" aria-label="Xem vở ghi buổi ${i+1}">📷</a>`:'');
-        cell.append(box);
-        if(!ed)return;
-        const save=(nop,url)=>{
-          if(!canEditSo(c))return;
-          (h.vg??=[])[i]={nop,url};
-          persist();
+      insert(row,columns,'<td class="vg-cell"></td>'.repeat(vgSlots)+'<td class="n vg-count"></td>');
+      const count=row.cells[columns+vgSlots];
+      const updateCount=()=>{count.textContent=(h.vg||[]).filter(vgLate).length+' lần'};
+      updateCount();
+      so.vgDay.forEach((_,i)=>{
+        const cell=row.cells[columns+i],url=link(h.vgLink?.[i]);
+        const paint=()=>{
+          const value=h.vg?.[i]??'',color=vgColor(value);
+          cell.className='vg-cell'+(color?' vg-'+color:'');
+          cell.title=value;
+          const tag=ed?'button':'span';
+          cell.innerHTML='<'+tag+' class="vg-value"'+(ed?' type="button" aria-label="'+
+            esc('Sửa vở ghi cột '+(i+1)+' của '+fullHS(h)+(value?' · '+value:''))+'"':'')+
+            '>'+esc(value)+'</'+tag+'>'+
+            (url?' <a class="vg-photo snt" href="'+esc(url)+'" target="_blank" rel="noopener" aria-label="Xem ảnh vở ghi">📷</a>':'');
+          if(!ed)return;
+          const button=cell.firstElementChild;
+          button.onclick=()=>{
+            if(!canEditSo(c))return;
+            const input=document.createElement('input');
+            input.className='vg-input';
+            input.setAttribute('list','so-vg-options');
+            input.setAttribute('aria-label',button.getAttribute('aria-label'));
+            input.value=value;
+            let editing=true;
+            const finish=save=>{
+              if(!editing)return;
+              editing=false;
+              if(save&&canEditSo(c)&&input.value.trim()!==value){
+                (h.vg??=vgArray())[i]=input.value.trim();
+                persist();
+              }
+              paint();
+              updateCount();
+            };
+            input.onblur=()=>finish(true);
+            input.onkeydown=e=>{
+              if(e.isComposing||!['Enter','Escape'].includes(e.key))return;
+              e.preventDefault();
+              finish(e.key==='Enter');
+              cell.firstElementChild.focus({preventScroll:true});
+            };
+            button.replaceWith(input);
+            input.focus();
+            input.select();
+          };
         };
-        const select=box.querySelector('select');
-        select.onchange=()=>save(select.value==='1',link(h.vg?.[i]?.url));
-        box.querySelector('button').onclick=()=>{
-          const v=window.prompt('Link ảnh hoặc tài liệu vở ghi (để trống để xóa)',link(h.vg?.[i]?.url));
-          if(v===null)return;
-          const u=v.trim();
-          if(u&&(!/^https?:\/\/\S+$/i.test(u)||!link(u))){toast('Nhập link bắt đầu bằng https:// hoặc http://');return}
-          save(!!u||select.value==='1',link(u));
-          const w=table.closest('.sow'),x=w.scrollLeft,y=w.scrollTop;
-          rerender();
-          const next=el.querySelector('.sow');
-          if(next){next.scrollLeft=x;next.scrollTop=y}
-        };
+        paint();
       });
     });
   }
@@ -10228,12 +10338,12 @@ try{rerender()}catch(e){}
   };
   const allTruc=()=>Object.values(S.sess).flat().filter(s=>s.type==='truc'&&s.date);
   function bookIndex(c,so,s){
-    const same=sessions().filter(x=>x.type==='truc'&&x.cls===c.id&&iso(x.date)===iso(s.date))
+    const same=(S.sess[iso(s.date).slice(0,7)]||[]).filter(x=>x.type==='truc'&&x.cls===c.id&&iso(x.date)===iso(s.date))
       .sort((a,b)=>String(a.bd).localeCompare(String(b.bd)));
     const slot=same.findIndex(x=>x===s||x.id===s.id);
     if(slot<0)return -1;
     return so.days.findIndex((_,i)=>{
-      const d=missDate(so,i);
+      const d=soAttendanceDate(so,i);
       return d&&iso(d)===iso(s.date)&&caNo(so,i)===slot;
     });
   }
@@ -10695,12 +10805,24 @@ Thầy/cô nhờ bố mẹ nhắc các con:
     return r;
   };
   VIEWS['so-web']=function(el){
-    const r=bookView.apply(this,arguments);
-    try{
-      const c=classes().find(x=>x.ten===SOV.cls);
-      if(c)drawVo(el,c);
-    }catch(e){console.warn('Vở ghi Online',e)}
-    return r;
+    // Chèn khi bảng gốc vừa tạo xong, trước khi so-loc đọc vị trí các cột.
+    const html=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+    const previous=Object.getOwnPropertyDescriptor(el,'innerHTML');
+    Object.defineProperty(el,'innerHTML',{
+      configurable:true,get(){return html.get.call(this)},set(value){
+        html.set.call(this,value);
+        const table=this.querySelector('table.sot');
+        if(table){
+          const c=classes().find(x=>x.ten===SOV.cls);
+          try{drawVo(c,table)}catch(e){console.warn('Vở ghi Online',e)}
+        }
+      }
+    });
+    try{return bookView.apply(this,arguments)}
+    finally{
+      if(previous)Object.defineProperty(el,'innerHTML',previous);
+      else delete el.innerHTML;
+    }
   };
   VIEWS['so-web']._zaloVo=1;
 }catch(e){console.warn('Vở ghi Online và Zalo phụ huynh',e)}})();
@@ -10720,19 +10842,16 @@ function hbSameProgram(c,other){
   const absent=a=>a==='v'||a==='p';
   const normalize=t=>String(t||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('vi');
   const classByName=name=>classes().find(c=>c.ten===name)||Object.values(S.months).flat().find(c=>c.ten===name);
-  const dateOf=(so,i)=>{
-    if(!so.mk)return missDate(so,i);
-    const [y,m]=so.mk.split('-').map(Number),d=dayNo(so.days[i]);
-    const date=new Date(y,m-1,d);
-    return d&&date.getMonth()===m-1?date:null;
-  };
+  const dateOf=soAttendanceDate;
   function missed(c,so,i){
     const d=dateOf(so,i);
     if(!d)return null;
     const slot=caNo(so,i);
-    const reports=(S.sess[iso(d).slice(0,7)]||[]).filter(s=>s.type==='truc'&&
-      clsById(s.cls)?.ten===c.ten&&iso(s.date)===iso(d)).sort((a,b)=>String(a.bd).localeCompare(String(b.bd)));
-    const s=reports[slot],planClass=s?clsById(s.cls):c,planned=ltOn(planClass,d);
+    const mk=soAttendanceMonth(so);
+    const planClass=S.months[mk]?.find(row=>row.ten===c.ten)||c;
+    const reports=(S.sess[mk]||[]).filter(s=>s.type==='truc'&&
+      s.cls===planClass.id&&iso(s.date)===iso(d)).sort((a,b)=>String(a.bd).localeCompare(String(b.bd)));
+    const s=reports[slot],planned=ltOn(planClass,d);
     const slots=so.days.filter(x=>dayNo(x)===d.getDate()).length;
     const ambiguous=slots>1||reports.length>1;
     const items=ambiguous&&planned.length>1?[planned[slot]].filter(Boolean)
@@ -10969,6 +11088,582 @@ function hbSameProgram(c,other){
     return result;
   },bookView);
 }catch(e){console.warn('Đồng bộ học bù',e)}})();
+
+
+/* Tự điền ngày điểm danh theo lịch tháng của sổ. */
+function soAttendanceMonth(so){
+  return so.mk||BC.month||iso(NOW).slice(0,7);
+}
+function soAttendanceDate(so,i){
+  const [year,month]=soAttendanceMonth(so).split('-').map(Number);
+  const day=dayNo(so.days[i]),date=new Date(year,month-1,day);
+  return day&&date.getMonth()===month-1?date:null;
+}
+
+(()=>{try{
+  const bookView=VIEWS['so-web'],nav=renderNav;
+  const empty=v=>!String(v??'').trim();
+  const weekday=l=>String(l.thu??'').trim().toUpperCase().replace(/^([2-7])$/,'T$1');
+
+  function project(so,c,mk){
+    if(!Array.isArray(so?.days)||!c||c.khoi==='LĐ'||!Array.isArray(c.lich))return;
+    const [year,month]=mk.split('-').map(Number);
+    const weekly=c.lich.map(l=>({...l,thu:weekday(l)}))
+      .sort((a,b)=>String(a.bd).localeCompare(String(b.bd),undefined,{numeric:true}));
+    const slots=[];
+    for(let day=1;day<=new Date(year,month,0).getDate();day++){
+      const thu=thuOf(new Date(year,month-1,day));
+      weekly.forEach(l=>{if(l.thu===thu)slots.push(day+'/'+month)});
+    }
+    const days=Array.from(so.days),vgDay=c.hinh==='Online'?Array.from({length:10},(_,i)=>so.vgDay?.[i]??''):null;
+    let changed=false,vgChanged=false;
+    days.slice(0,10).forEach((d,i)=>{
+      if(empty(d)&&slots[i]){days[i]=slots[i];changed=true}
+      if(vgDay&&empty(vgDay[i])&&!empty(days[i])){vgDay[i]=days[i];vgChanged=true}
+    });
+    return {days,vgDay,total:slots.length,changed,vgChanged,
+      classForPlan:weekly.some((l,i)=>l.thu!==c.lich[i]?.thu)?{...c,lich:weekly}:c};
+  }
+
+  function commit(so,p){
+    if(p.changed)so.days=p.days;
+    if(p.vgChanged)so.vgDay=p.vgDay;
+    return p.changed||p.vgChanged;
+  }
+
+  let activeMonth=S.month,reportMonth=BC.month;
+  renderNav=Object.assign(function(){
+    const result=nav.apply(this,arguments);
+    try{
+      const entered=new Set();
+      if(activeMonth!==S.month){activeMonth=S.month;entered.add(activeMonth)}
+      if(reportMonth!==BC.month){reportMonth=BC.month;entered.add(reportMonth)}
+      let changed=false;
+      entered.forEach(mk=>{
+        (S.months[mk]||[]).forEach(c=>{
+          const so=S.so[c.ten];
+          if(!so||soAttendanceMonth(so)!==mk||!canEditSo(c))return;
+          const p=project(so,c,mk);
+          if(p&&commit(so,p))changed=true;
+        });
+      });
+      if(changed)schedulePersistSafe();
+    }catch(e){console.warn('Ngày điểm danh theo tháng',e)}
+    return result;
+  },nav);
+
+  VIEWS['so-web']=Object.assign(function(el){
+    let p,so;
+    try{
+      if(SOV.open){
+        const visible=soCls();
+        const current=visible.find(c=>c.ten===SOV.cls)||visible[0];
+        so=current&&S.so[current.ten];
+        if(so){
+          const mk=soAttendanceMonth(so),c=S.months[mk]?.find(row=>row.ten===current.ten);
+          if(current.khoi!=='LĐ')p=project(so,c,mk);
+          if(p&&canEditSo(current)&&canEditSo(c)&&commit(so,p))schedulePersistSafe();
+        }
+      }
+    }catch(e){console.warn('Tự điền ngày điểm danh',e)}
+    const result=bookView.apply(this,arguments);
+    try{
+      const header=el.querySelector('.sot thead .h3');
+      if(!p||!header)return result;
+      el.querySelector('.so-day-limit')?.remove();
+      if(p.total>10){
+        const note=document.createElement('p');
+        note.className='muted so-day-limit';
+        note.textContent='Tháng có '+p.total+' buổi, sổ chỉ có 10 cột';
+        el.querySelector('.top h1')?.after(note);
+      }
+      const projected={...so,days:p.days};
+      p.days.slice(0,10).forEach((value,i)=>{
+        const cell=header.cells[i];
+        if(!cell)return;
+        cell.querySelector('.ltso')?.remove();
+        if(empty(so.days[i])&&!empty(value)){
+          const input=cell.querySelector('[data-k="day"]');
+          if(input)input.value=value;
+          else cell.textContent=value;
+        }
+        const date=soAttendanceDate(projected,i);
+        const plan=ltOn(p.classForPlan,date);
+        if(!plan.length)return;
+        const sameDay=p.days.filter((_,j)=>+soAttendanceDate(projected,j)===+date).length;
+        const lessons=sameDay>1&&plan.length>1?[plan[caNo(projected,i)]].filter(Boolean):plan;
+        if(!lessons.length)return;
+        const label=document.createElement('div');
+        label.className='ltso';
+        label.title=ltTxt(lessons);
+        label.textContent=(lessons.some(it=>it.kt)?'📝 ':'')+lessons.map(it=>it.bai).join(' + ');
+        cell.append(label);
+      });
+      if(p.vgDay)header.querySelectorAll('.vg-date').forEach((cell,i)=>{
+        if(!empty(so.vgDay?.[i])||empty(p.vgDay[i]))return;
+        const input=cell.querySelector('[data-vg-day]');
+        if(input)input.value=p.vgDay[i];
+        else cell.textContent=p.vgDay[i];
+      });
+    }catch(e){console.warn('Lộ trình trong sổ',e)}
+    return result;
+  },bookView);
+}catch(e){console.warn('Ngày điểm danh tự động',e)}})();
+
+/* ---------- Lịch rảnh: hình thức và kiểm tra phân công ---------- */
+(function(){
+  const modes=['Online','Offline'];
+  const mode=x=>x==='Online'?'Online':'Offline';
+  const formDate=value=>new Date(value+'T00:00');
+  const sameDay=(a,b)=>+day0(a)===+day0(b);
+  const workMode=it=>mode(it.cls&&it.type==='truc'?clsById(it.cls)?.hinh:
+    it.hinh||S.projects.find(p=>p.id===it.pid)?.hinh);
+  const timed=it=>it.date&&Number.isFinite(+new Date(it.date))&&it.bd&&it.kt&&it.bd<it.kt;
+  const types=new Set(['truc','kemhs','kemnhom','giasu','daotao','luyende']);
+  function reason(job,ignore=new Set(),draft=[]){
+    if(!job.lam)return '';
+    if(!timed(job))return 'ngoài giờ rảnh';
+    const covered=slotsOn(job.lam,new Date(job.date)).filter(s=>s.bd<=job.bd&&s.kt>=job.kt);
+    if(!covered.length)return 'ngoài giờ rảnh';
+    if(workMode(job)==='Offline'&&!covered.some(s=>mode(s.hinh)==='Offline'))return 'chỉ rảnh Online';
+    const training=Object.values(S.dt||{}).flat().filter(it=>
+      it.lam===job.lam||(dtPeople().includes(job.lam)&&it.att?.[job.lam]?.co!==false))
+      .map(it=>({...it,type:'daotao',lam:job.lam}));
+    const conflict=[...allItems().filter(it=>types.has(it.type)),...training,...draft].find(it=>
+      it!==job.source&&!ignore.has(it)&&it.lam===job.lam&&timed(it)&&
+      sameDay(it.date,job.date)&&ovl(it.bd,it.kt,job.bd,job.kt));
+    if(!conflict)return '';
+    const label=conflict.type==='daotao'?'Đào tạo':
+      conflict.type==='truc'&&window.isLD?.(clsById(conflict.cls))?'Luyện đề':
+      conflict.type==='truc'?shortT(conflict):TYPE_NAME[conflict.type]||'Luyện đề';
+    return `trùng ${label} lúc ${conflict.bd}`;
+  }
+  const sameAssignment=(a,b)=>a&&b&&a.lam===b.lam&&sameDay(a.date,b.date)&&
+    a.bd===b.bd&&a.kt===b.kt&&workMode(a)===workMode(b);
+  const report=(job,why)=>toast(`${job.lam}: ${why}`);
+  const proposal=(source,lam,d,bd,kt,hinh)=>({...source,source,lam,date:formDate(d),bd,kt,hinh});
+
+  // Các hộp thoại gốc gọi hàm này trước khi gán onclick. Gắn kiểm tra
+  // vào chính hàm ghi sau khi hộp thoại đã thiết lập các nút.
+  freeGuard=function(){};
+  let approvedJobs=null;
+  function guard(buttons,getJobs){
+    for(const selector of buttons){
+      const button=$(selector),save=button?.onclick;
+      if(!save)continue;
+      const label=button.textContent;
+      let pending=null;
+      button.onclick=function(event){
+        const {jobs,exclude=[]}=getJobs();
+        const ignore=new Set(exclude);
+        const failures=[];
+        jobs.forEach((job,i)=>{
+          if(!job.force&&sameAssignment(job.source,job)&&!jobs.some((other,j)=>j!==i&&
+            other.lam===job.lam&&sameDay(other.date,job.date)&&ovl(other.bd,other.kt,job.bd,job.kt)))return;
+          const why=reason(job,ignore,jobs.slice(0,i));
+          if(why)failures.push({job,why});
+        });
+        const list=failures.map(({job,why})=>`${job.lam}: ${why}`).join(' · ');
+        const signature=JSON.stringify([jobs.map(job=>[job.lam,job.date,job.bd,job.kt,workMode(job)]),list]);
+        let audit;
+        if(failures.length){
+          if(!isMgr()){report(failures[0].job,failures[0].why);return}
+          if(pending?.signature!==signature||!pending.input.isConnected){
+            pending?.box.remove();
+            button.insertAdjacentHTML('beforebegin','<label class="fld frOverride">Lý do ghi đè<input class="f" required><small role="status"></small></label>');
+            const box=button.previousElementSibling,input=box.querySelector('input');
+            box.querySelector('small').textContent=list;
+            pending={signature,box,input};
+            button.textContent='Vẫn phân công';
+            input.focus();
+            return;
+          }
+          const lyDo=pending.input.value.trim();
+          if(!lyDo){pending.input.focus();report(failures[0].job,failures[0].why);return}
+          audit={by:ME(),at:new Date().toISOString(),lyDo};
+        }else if(pending){
+          pending.box.remove();pending=null;button.textContent=label;
+        }
+        const before=audit?new Map(allItems().map(it=>[it,{...it,resolvedMode:workMode(it)}])):null;
+        const previous=approvedJobs;
+        approvedJobs=jobs;
+        let result;
+        try{
+          result=save.call(this,event);
+        }catch(error){
+          // Tạo lịch kèm nhóm có thể đổi tuyến trước khi khung mới được dựng.
+          if(error instanceof TypeError&&location.hash==='#kem-nhom'&&!$('#v-kem-nhom')&&
+            jobs.some(job=>job.type==='kemnhom')&&!$('#ov').classList.contains('on')){
+            render();
+            toast('Đã tạo lịch kèm nhóm cố định');
+          }else throw error;
+        }finally{approvedJobs=previous}
+        if(audit){
+          const changed=allItems().filter(it=>!sameAssignment(before.get(it),it)||before.get(it)?.resolvedMode!==workMode(it));
+          for(const {job} of failures){
+            const item=changed.find(it=>sameAssignment(job,it)&&
+              (!job.type||job.type===it.type)&&(!(job.cls||job.classId)||(job.cls||job.classId)===it.cls)&&
+              (!job.pid||job.pid===it.pid));
+            if(item)item.ghiDe={...audit};
+          }
+          if(changed.some(it=>it.ghiDe?.at===audit.at))schedulePersistSafe();
+        }
+        return result;
+      };
+    }
+  }
+
+  // Giữ lựa chọn hiện tại để người dùng thấy lý do và có thể sửa giờ.
+  // Người có quyền ghi đè có thể mở danh sách đầy đủ theo yêu cầu.
+  const pools=new WeakMap();
+  const pickerContainers=new WeakSet();
+  function picker(select,getJobs,container=$('#md'),keep=''){
+    if(!select||select.disabled)return;
+    let pool=pools.get(select);
+    if(!pool){
+      const all=Array.from(select.options);
+      if(!all.some(o=>!o.value)){
+        const empty=new Option('— Chọn —','');
+        all.unshift(empty);
+      }
+      pool={all,expanded:false,keep};
+      pools.set(select,pool);
+      if(isMgr()){
+        const toggle=document.createElement('button');
+        toggle.type='button';toggle.className='btn sm frCandidates';
+        toggle.textContent='Hiện người cần ghi đè';
+        select.after(toggle);
+        toggle.onclick=()=>{pool.expanded=!pool.expanded;toggle.textContent=pool.expanded?
+          'Chỉ hiện người phù hợp':'Hiện người cần ghi đè';update()};
+      }
+    }
+    function update(){
+      const current=select.value;
+      const candidates=pool.all.filter(o=>{
+        if(!o.value)return true;
+        const jobs=getJobs(o.value);
+        const why=jobs.map(j=>reason(j)).find(Boolean);
+        const title=o.dataset.frTitle??=o.textContent;
+        o.textContent=why&&(pool.expanded||o.value===pool.keep)?`${title} – ${why}`:title;
+        return !why||pool.expanded||o.value===pool.keep;
+      });
+      select.replaceChildren(...candidates);
+      select.value=current;
+      if(select.selectedIndex<0)select.value='';
+    }
+    pool.update=update;
+    if(!pickerContainers.has(container)){
+      pickerContainers.add(container);
+      const refresh=()=>container.querySelectorAll('select').forEach(s=>pools.get(s)?.update());
+      for(const event of ['input','change'])container.addEventListener(event,event=>{
+        const selected=pools.get(event.target);
+        if(selected)selected.keep=event.target.value;
+        queueMicrotask(refresh);
+      });
+      container.addEventListener('click',event=>{
+        if(event.target.closest('#m_addS,.s4'))queueMicrotask(refresh);
+      });
+    }
+    update();
+    return pool;
+  }
+  function recurring(template,start,end,rows){
+    const jobs=[];
+    for(let d=day0(start);d<=end;d=addD(d,1)){
+      rows.filter(row=>row.thu===thuOf(d)).forEach(row=>jobs.push({...template,...row,date:d}));
+    }
+    return jobs;
+  }
+  const rows=()=>$$('#m_sess .sess').map(r=>({thu:r.querySelector('.s1').value,
+    bd:r.querySelector('.s2').value,kt:r.querySelector('.s3').value}));
+  const single=(prefix,source,lam,modeField)=>proposal(source,lam,
+    $(prefix+'d').value,$(prefix+'bd').value,$(prefix+'kt').value,modeField);
+  function wireSingle({prefix,select,buttons,source,hinh,force=false}){
+    const field=$(select);
+    if(!field||field.disabled)return;
+    const make=lam=>({...single(prefix,source,lam,hinh?.()??source?.hinh),force});
+    picker(field,lam=>[make(lam)],$('#md'),source?.lam);
+    guard(buttons,()=>({jobs:[make(field.value)]}));
+  }
+
+  const freeForm=freeModal;
+  freeModal=function(slot){
+    freeForm.apply(this,arguments);
+    const button=$('#ok'),save=button.onclick;
+    $('#fr_kt').closest('label').insertAdjacentHTML('afterend',
+      `<label class="full">Hình thức<select class="f" id="fr_hinh" required aria-describedby="fr_hinh_err"><option value="">— Chọn hình thức —</option>${opts(modes,slot?.hinh)}</select><small id="fr_hinh_err" role="alert" style="color:var(--bad)"></small></label>`);
+    const field=$('#fr_hinh'),error=$('#fr_hinh_err');
+    field.onchange=()=>{error.textContent='';field.removeAttribute('aria-invalid')};
+    button.onclick=function(event){
+      if(!modes.includes(field.value)){
+        error.textContent='Chọn hình thức Online hoặc Offline';
+        field.setAttribute('aria-invalid','true');field.focus();return;
+      }
+      const hinh=field.value;
+      const old=new Set(S.free);
+      const result=save.call(this,event);
+      if(!field.isConnected||!$('#ov').classList.contains('on')){
+        const saved=slot||S.free.find(s=>!old.has(s));
+        if(saved){saved.hinh=hinh;schedulePersistSafe();rerender()}
+      }
+      return result;
+    };
+  };
+
+  const createKem=newKem;
+  newKem=function(type){
+    createKem.apply(this,arguments);
+    const field=$('#n_lam');
+    const jobs=lam=>{
+      const base={...single('#n_',null,lam,segVal('n_hinh')),type};
+      if(!$('#n_fix')?.checked)return [base];
+      return recurring(base,base.date,new Date($('#n_den').value+'T23:59'),
+        [{thu:thuOf(base.date),bd:base.bd,kt:base.kt}]);
+    };
+    picker(field,jobs);
+    guard(['#ok'],()=>({jobs:jobs(field.value)}));
+  };
+  const editKem=kemModal;
+  kemModal=function(job){
+    editKem.apply(this,arguments);
+    if($('#k_d')&&!$('#k_d').readOnly&&!$('#k_d').disabled)
+      guard(['#save','#nop','#dy','#gSave'],()=>({jobs:[single('#k_',job,job.lam,segVal('k_hinh')||job.hinh)]}));
+  };
+  const editSeries=seriesModal;
+  seriesModal=function(job){
+    editSeries.apply(this,arguments);
+    const field=$('#s_lam');
+    const jobs=lam=>recurring({type:'kemnhom',lam,hinh:job.hinh},addD(day0(job.date||NOW),1),
+      new Date($('#s_den').value+'T23:59'),rows());
+    picker(field,jobs);
+    guard(['#ok'],()=>({jobs:jobs(field.value)}));
+  };
+  const createSeries=addSeries;
+  addSeries=function(o){
+    const planned=approvedJobs?.find(job=>job.type==='kemnhom'&&job.lam===o.lam);
+    if(planned&&!o.hinh)o={...o,hinh:workMode(planned)};
+    if(!planned){
+      const jobs=recurring({type:'kemnhom',lam:o.lam,hinh:o.hinh},o.tu,o.den,o.lich)
+        .filter(j=>!o.skip||!sameDay(j.date,o.skip));
+      for(const [i,job] of jobs.entries()){
+        const why=reason(job,new Set(),jobs.slice(0,i));
+        if(why){report(job,why);return null}
+      }
+    }
+    return createSeries.call(this,o);
+  };
+
+  const createTruc=addSessModal;
+  addSessModal=function(cls){
+    createTruc.apply(this,arguments);
+    wireSingle({prefix:'#a_',select:'#a_ta',buttons:['#ok'],source:{type:'truc',cls},force:true});
+  };
+  const editTruc=trucModal;
+  trucModal=function(job){
+    editTruc.apply(this,arguments);
+    wireSingle({prefix:'#t_',select:'#t_ta',buttons:['#save','#nop','#dy','#mgrSave'],source:job});
+    const actual=$('#gv_ta');
+    if(actual){
+      picker(actual,lam=>[{...job,source:job,lam}],$('#md'),job.lam);
+      guard(['#gv_ok'],()=>({jobs:[{...job,source:job,lam:actual.value||job.lam}]}));
+    }
+  };
+
+  const editClass=clsModal;
+  clsModal=function(id){
+    editClass.apply(this,arguments);
+    if(!$('#m_ok'))return;
+    const c=id?clsById(id):null;
+    const existing=sessions().filter(s=>s.cls===c?.id&&s.date>NOW&&!s.bc);
+    const [y,m]=S.month.split('-').map(Number);
+    function jobs(lam){
+      const common={type:'truc',classId:c?.id,lam,hinh:$('#m_hinh').value};
+      const upcoming=recurring(common,new Date(y,m-1,1),new Date(y,m-1,28),rows())
+        .map(job=>({...job,date:at(job.date,job.bd)})).filter(job=>job.date>NOW)
+        .map(job=>({...job,source:existing.find(s=>sameDay(s.date,job.date)&&s.bd===job.bd)}));
+      return [...upcoming,...existing.filter(s=>s.extra&&!upcoming.some(j=>j.source===s))
+        .map(s=>({...common,source:s,date:s.date,bd:s.bd,kt:s.kt}))];
+    }
+    const inputs=[0,1,2].map(i=>$('#m_ta'+i));
+    for(const input of inputs)picker(input,jobs,$('#md'),input.value);
+    guard(['#m_ok'],()=>({jobs:[...new Set(inputs.map(s=>s.value).filter(Boolean))].flatMap(jobs),exclude:existing}));
+  };
+
+  const generate=genSessions;
+  genSessions=function(month,id){
+    const prior=new Set(S.sess[month]||[]);
+    generate.apply(this,arguments);
+    const rejected=new Map();
+    const added=S.sess[month].filter(job=>job.lam&&!job.old&&job.date>NOW&&!prior.has(job));
+    const ignore=new Set(added);
+    const accepted=[];
+    for(const job of added){
+      const authorized=approvedJobs?.some(j=>j.type==='truc'&&(!j.classId||j.classId===job.cls)&&sameAssignment(j,job));
+      const why=authorized?'':reason(job,ignore,accepted);
+      if(why){rejected.set(why,(rejected.get(why)||0)+1);job.lam=''}
+      else accepted.push(job);
+    }
+    if(rejected.size){
+      const message='Ca chưa phân công · '+[...rejected].map(([why,count])=>`${count} ${why}`).join(' · ');
+      setTimeout(()=>toast(message),0);
+    }
+  };
+
+  const editTutor=gsTaModal;
+  gsTaModal=function(job,isNew){
+    editTutor.apply(this,arguments);
+    if(isNew){
+      $('#x').textContent='Hủy';
+      $('#x').onclick=closeMd;
+      const p=S.projects.find(p=>p.id===job.pid);
+      p.buoi=p.buoi.filter(b=>b!==job);
+      const button=$('#ok'),save=button.onclick;
+      button.onclick=function(event){
+        const result=save.call(this,event);
+        if(!$('#ov').classList.contains('on')){p.buoi.push(job);schedulePersistSafe();rerender()}
+        return result;
+      };
+      rerender();
+    }
+    wireSingle({prefix:'#gs_',select:'#gs_ta',buttons:['#ok'],source:job,force:isNew});
+  };
+
+  // Dùng từ hai biểu mẫu dự án trong nang-cap.js, nơi các hàng được dựng lại.
+  window.freeProjectPicker=(select,make,existing)=>picker(select,lam=>[make(lam)],select.closest('tbody'),existing);
+  window.freeProjectEligible=job=>!reason(job);
+  window.freeProjectGuard=(make,exclude)=>guard(['#ok'],()=>({jobs:make(),exclude:exclude?.()}));
+
+  const give=giveFromSlot;
+  giveFromSlot=function(who){
+    give.apply(this,arguments);
+    for(const id of ['#gk1','#gk2']){
+      const button=$(id),open=button.onclick;
+      button.onclick=function(event){
+        open.call(this,event);
+        const field=$('#n_lam');
+        pools.get(field)?.update();
+        field.value=who;
+        if(!field.value)field.value='';
+        $('#n_lam').dispatchEvent(new Event('change',{bubbles:true}));
+      };
+    }
+  };
+
+  const label=slot=>modes.includes(slot.hinh)?slot.hinh:'Chưa chọn hình thức';
+  const mark=(slot,inner)=>`<div class="fs free frSlot fr${modes.includes(slot.hinh)?slot.hinh:'Legacy'}" data-fr-mode="${mode(slot.hinh)}" data-fr-busy-slot>${inner} <small>${label(slot)}</small></div>`;
+  const css=document.createElement('style');
+  css.textContent=`
+    .fs.frOnline{background:#bfdbfe;color:#153d70;border-color:#6098d5}
+    .fs.frOffline{background:#cbefc0;color:#245318;border-color:#82b974}
+    .fs.frLegacy{background:#e5e7eb;color:#374151;border-color:#aeb5bf}
+    [data-fr-mode][hidden]{display:none!important}
+    .frSlot small{font-weight:600}.frSlot [data-fe]{cursor:pointer}
+    .frCandidates{align-self:flex-start}.frOverride small{color:var(--bad)}
+  `;
+  document.head.append(css);
+  let filter='';
+  const filterOptions=()=>`<label class="row">Hình thức <select class="f" aria-label="Lọc hình thức" id="frFilter"><option value="">Tất cả</option>${opts(modes,filter)}</select></label>`;
+  const bindFilter=el=>{
+    if(!isMgr())return;
+    el.querySelector('.top')?.insertAdjacentHTML('afterend',filterOptions());
+    const control=el.querySelector('#frFilter');
+    if(control)control.onchange=()=>{filter=control.value;rerender()};
+  };
+  const workView=VIEWS['lich-lam-viec'];
+  VIEWS['lich-lam-viec']=function(el){
+    const originalCell=cellH;
+    cellH=function(who,date,period){
+      const html=originalCell.apply(this,arguments);
+      const [,start,end]=period;
+      const slots=slotsOn(who,date).filter(s=>ovl(s.bd,s.kt,start,end));
+      const tasks=timedTasks(who,date).filter(it=>ovl(it.bd,it.kt,start,end));
+      const tpl=document.createElement('template');tpl.innerHTML=html;
+      const free=Array.from(tpl.content.querySelectorAll('.fs.free'));
+      const work=Array.from(tpl.content.querySelectorAll('.fs.busy'));
+      let fi=0,wi=0;
+      const showTask=it=>{if(work[wi])work[wi++].dataset.frMode=workMode(it)};
+      for(const s of slots){
+        const busy=tasks.filter(it=>ovl(it.bd,it.kt,s.bd,s.kt));
+        busy.forEach(showTask);
+        if(busy.length){
+          const attrs=canEditSlot(s)?` data-fe="${esc(s.id)}" role="button"`:'';
+          tpl.content.append(document.createRange().createContextualFragment(mark(s,`<span${attrs}>${hm(s.bd)}–${hm(s.kt)}</span>`)));
+        }else{
+          const block=free[fi++];
+          block.classList.add('fr'+(modes.includes(s.hinh)?s.hinh:'Legacy'));
+          block.dataset.frMode=mode(s.hinh);
+          block.querySelector('.t').insertAdjacentHTML('beforeend',` <small>${label(s)}</small>`);
+        }
+      }
+      tasks.filter(it=>!slots.some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).forEach(showTask);
+      return tpl.innerHTML;
+    };
+    try{workView.apply(this,arguments)}finally{cellH=originalCell}
+    el.querySelectorAll('.lvme [data-fadd]').forEach(button=>{
+      const [d,period]=button.dataset.fadd.split('|');
+      const [,start,end]=BUOI.find(b=>b[0]===period);
+      const date=formDate(d);
+      const slots=slotsOn(ME(),date).filter(s=>s.bd>=start&&s.bd<end)
+        .sort((a,b)=>a.bd<b.bd?-1:1);
+      const tasks=timedTasks(ME(),date);
+      const blocks=Array.from(button.parentNode.querySelectorAll('.fs'));
+      slots.forEach((s,i)=>{
+        const block=blocks[i];
+        block.classList.add('fr'+(modes.includes(s.hinh)?s.hinh:'Legacy'));
+        block.dataset.frMode=mode(s.hinh);
+        block.insertAdjacentHTML('afterbegin',`<small>${label(s)}</small> `);
+        Array.from(block.querySelectorAll('.tkn')).filter(n=>!n.classList.contains('ql31-reason')).forEach((n,j)=>{
+          const job=tasks.filter(it=>ovl(it.bd,it.kt,s.bd,s.kt))[j];
+          if(job)n.dataset.frMode=workMode(job);
+        });
+      });
+      tasks.filter(it=>it.bd>=start&&it.bd<end&&!slotsOn(ME(),date).some(s=>ovl(it.bd,it.kt,s.bd,s.kt)))
+        .forEach((it,i)=>{if(blocks[slots.length+i])blocks[slots.length+i].dataset.frMode=workMode(it)});
+    });
+    const legend=el.querySelector('.lvw')?.parentElement.nextElementSibling;
+    legend?.firstElementChild?.insertAdjacentHTML('beforebegin','<span><i style="background:#bfdbfe"></i>Online</span><span><i style="background:#e5e7eb"></i>Chưa chọn hình thức</span>');
+    const offline=legend?.children[2];
+    if(offline?.lastChild?.nodeType===3)offline.lastChild.textContent='Offline';
+    bindFilter(el);
+    if(isMgr()&&filter)el.querySelectorAll('[data-fr-mode]').forEach(n=>{
+      const matchingTask=n.querySelector('[data-fr-mode="'+filter+'"]');
+      n.hidden=n.dataset.frMode!==filter&&!matchingTask;
+      if(matchingTask&&n.dataset.frMode!==filter)Array.from(n.childNodes).forEach(child=>{
+        if(child.nodeType===3)child.textContent='';
+        else if(!child.matches('[data-fr-mode]'))child.hidden=true;
+      });
+    });
+  };
+
+  const classCalendar=VIEWS['lich-truc-lop'];
+  VIEWS['lich-truc-lop']=function(el){
+    classCalendar.apply(this,arguments);
+    const all=el.querySelector('#fh option[value=""]');
+    if(isMgr()&&all)all.textContent='Tất cả';
+  };
+
+  const dutyView=VIEWS['truc-lop'];
+  VIEWS['truc-lop']=function(el){
+    dutyView.apply(this,arguments);
+    const all=el.querySelector('#th option[value=""]');
+    if(isMgr()&&all)all.textContent='Tất cả';
+  };
+
+  for(const route of ['mob-home']){
+    const original=VIEWS[route];
+    if(!original)continue;
+    VIEWS[route]=function(el){
+      original.apply(this,arguments);
+      bindFilter(el);
+      if(!isMgr()||!filter)return;
+      el.querySelectorAll('[data-it],[data-cls]').forEach(n=>{
+        const it=n.dataset.it&&findItem(n.dataset.it);
+        const c=n.dataset.cls&&clsById(n.dataset.cls);
+        if(it||c)n.hidden=(it?workMode(it):mode(c.hinh))!==filter;
+      });
+    };
+  }
+})();
 
 }
 {
