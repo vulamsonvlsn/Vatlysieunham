@@ -10074,48 +10074,81 @@ function hmKemHistory(h){
 (()=>{
   const fullQL=()=>isTop()||isAdmin()||has(ME(),'Trưởng phòng quản lý');
   const qm=()=>qlOnlyTQ()||fullQL();
-  let owner='';
-  function backlogCard(){
+  if(IS_DEMO && !globalThis.__VLSN_PROD__){
+    const demoOwner=STAFF.find(s=>s.tt!=='Ngưng hoạt động'&&s.vt?.includes('Nhân sự quản lý')&&!s.vt.includes('Trưởng phòng quản lý'))?.ten||'';
+    const samples=[
+      ['hm-td1','Đào Minh Khuê',6,'','Chưa đóng'],
+      ['hm-td2','Lâm Bảo Nhi',14,demoOwner,'Chưa đóng'],
+      ['hm-td3','Tạ Gia Phúc',23,demoOwner,'Đóng một phần'],
+    ];
+    const students=S.hsMoi??=[];
+    for(const [id,ten,day,pt,hocPhi] of samples){
+      if(!students.some(h=>h.id===id))students.push({id,ten,ngay:new Date(2026,9,day),lopDK:'10A',pt,hocPhi});
+    }
+  }
+
+  const backlog=()=>{
+    const all=fullQL(),me=ME();
+    return (S.hsMoi||[]).filter(h=>(all||h.pt===me)&&hmBacklog(h));
+  };
+  const searchName=value=>String(value||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/\u0111/g,'d').trim();
+  const monthOf=h=>{const date=new Date(h.ngay);return p2(date.getMonth()+1)+'/'+date.getFullYear()};
+  const options=values=>values.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  const label='Data tồn đọng';
+  VIEWS['ton-dong']=el=>{
+    if(!qm())return;
     const all=fullQL();
-    const list=(S.hsMoi||[]).filter(h=>(all||h.pt===ME())&&hmBacklog(h)).sort((a,b)=>new Date(a.ngay)-new Date(b.ngay));
-    const box=document.createElement('div');box.className='card hm-backlog';
+    const list=backlog().sort((a,b)=>new Date(a.ngay)-new Date(b.ngay));
     const staff=[...new Set(list.map(h=>h.pt).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
-    box.innerHTML=`<div class="row" style="justify-content:space-between"><h2>📦 Data tồn đọng</h2>${all?
-      `<select class="f" aria-label="Nhân viên phụ trách"><option value="">Tất cả nhân viên</option><option value="_">Chưa nhận ca</option>${staff.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>`:''}</div><div data-backlog-rows></div>`;
-    const body=box.querySelector('[data-backlog-rows]'),select=box.querySelector('select');
+    const months=[...new Set(list.map(monthOf))].reverse();
+    el.innerHTML=head(label,'Học sinh đăng ký từ tháng trước trở về trước, chưa hoàn thành học phí và chưa vào lớp – tự chuyển sang đây đầu mỗi tháng.')+
+      `<div class="card hm-backlog"><div class="row">
+      <input class="f" type="search" aria-label="Tìm tên học sinh" placeholder="Tìm tên học sinh">
+      <select class="f" aria-label="Từ tháng"><option value="">Từ tháng · Tất cả</option>${options(months)}</select>
+      ${all?`<select class="f" aria-label="Nhân viên phụ trách"><option value="">Tất cả nhân viên</option><option value="_">Chưa nhận ca</option>${options(staff)}</select>`:''}
+      </div><div data-backlog-rows></div></div>`;
+    const body=el.querySelector('[data-backlog-rows]');
+    const [query,month,owner]=el.querySelectorAll('.hm-backlog input, .hm-backlog select');
     const draw=()=>{
-      const shown=list.filter(h=>!all||!owner||(h.pt||'_')===owner);
-      if(!shown.length){body.innerHTML='<div class="muted">Không có data tồn đọng</div>';return}
+      const term=searchName(query.value);
+      const shown=list.filter(h=>(!owner?.value||(h.pt||'_')===owner.value)&&
+        (!month.value||monthOf(h)===month.value)&&searchName(h.ten).includes(term));
+      if(!shown.length){body.innerHTML='<div class="muted">Không có data tồn đọng.</div>';return}
       const rows=shown.map((h,i)=>{
         const date=new Date(h.ngay);
         const days=Math.round((day0(NOW)-day0(date))/86400000);
-        return `<tr><td>${fd(date)}/${date.getFullYear()}</td><td><button type="button" class="lnk2" data-backlog-hs="${i}">${esc(h.ten)}</button></td><td>${esc(h.lopDK||'—')}</td><td>${esc(h.pt||'—')}</td><td>${esc(window.hmSt(h).t)}</td><td>${esc(h.hocPhi||'—')}</td><td class="n">${days}</td><td>${p2(date.getMonth()+1)}/${date.getFullYear()}</td></tr>`;
+        return `<tr><td>${fd(date)}/${date.getFullYear()}</td><td><button type="button" class="lnk2" data-backlog-hs="${i}">${esc(h.ten)}</button></td><td>${esc(h.lopDK||'—')}</td><td>${esc(h.pt||'—')}</td><td>${esc(window.hmSt(h).t)}</td><td>${esc(h.hocPhi||'—')}</td><td class="n">${days}</td><td>${monthOf(h)}</td></tr>`;
       }).join('');
       body.innerHTML='<div class="tw"><table><thead><tr>'+['Ngày đăng ký','Học sinh','Lớp đăng ký','NV phụ trách','Tình trạng','Học phí','Số ngày tồn','Từ tháng'].map(name=>'<th>'+name+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
       body.querySelectorAll('[data-backlog-hs]').forEach(b=>b.onclick=()=>window.hmForm(shown[+b.dataset.backlogHs]));
     };
-    if(select){select.value=owner;if(select.selectedIndex<0){owner='';select.value=''}select.onchange=()=>{owner=select.value;draw()}}
-    draw();return box;
-  }
+    query.oninput=month.onchange=draw;
+    if(owner)owner.onchange=draw;
+    draw();
+  };
+
+  const navAnchor=['hs-moi-phu-trach','canh-bao','diem-danh'].map(id=>NAV.findIndex(n=>n[0]===id)).find(i=>i>=0);
+  const work=NAV.findIndex(n=>n.length===1&&n[0]==='Công việc');
+  const nextGroup=NAV.findIndex((n,i)=>i>work&&n.length===1);
+  const workEnd=nextGroup<0?NAV.length:nextGroup;
+  NAV.splice(navAnchor>work&&navAnchor<workEnd?navAnchor+1:workEnd,0,['ton-dong',()=>{
+    const count=backlog().length;
+    return label+(count?'<span class="badge">'+count+'</span>':'');
+  },qm]);
+  try{MOB_ICO['ton-dong']='📦'}catch(e){}
+  try{MOB_SHORT[label]='Tồn đọng'}catch(e){}
 
   const dashboard=VIEWS['tong-quan'];
   VIEWS['tong-quan']=Object.assign(function(el){
     const result=dashboard.apply(this,arguments);
     const top=el.querySelector('.top');
-    if(qm()){
-      const anchor=el.querySelector('.hm-mine')||[...el.querySelectorAll('.card h2')]
-        .find(h=>h.textContent.includes('Học sinh mới chờ nhận ca'))?.closest('.card')||top;
-      const box=backlogCard();
-      if(anchor)anchor.after(box);else el.prepend(box);
-    }
     const head=has(ME(),'Trưởng phòng quản lý');
     const pending=(S.projects||[]).filter(p=>p.chuaXep?.length&&(head||p.giao===ME()));
     if(pending.length){
       const card=document.createElement('div');card.className='card project-pending';
       card.innerHTML='<h2>Dự án gia sư · ôn tập</h2>'+pending.map((p,i)=>`<div class="row"><button type="button" class="lnk2" data-project-pending="${i}">${esc(p.hs)} – ${esc(p.lop)}</button><span class="chip">⚠ Còn ${p.chuaXep.length} buổi chưa xếp</span></div>`).join('');
       card.querySelectorAll('[data-project-pending]').forEach(b=>b.onclick=()=>lotrinh(pending[+b.dataset.projectPending].id));
-      const anchor=el.querySelector('.hm-backlog')||top;
-      if(anchor)anchor.after(card);else el.prepend(card);
+      if(top)top.after(card);else el.prepend(card);
     }
     return result;
   },dashboard);
