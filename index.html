@@ -3913,7 +3913,7 @@ function collectAll(){
   KV_KEYS.forEach(k=>put('kv',k,S[k]??{}));
   return out;
 }
-const REJ=new Map();let SNAP=new Map(),SAVING=false,DIRTY=false,LAST_SYNC='',SAVE_ERR='';
+const REJ=new Map(),STARTUP_DEFAULTS=new Map(),BOOT_ROWS=new Map();let SNAP=new Map(),SAVING=false,DIRTY=false,LAST_SYNC='',SAVE_ERR='';
 function setKV(k,o){if(['hsMoi','payLog'].includes(k)){const A=Array.isArray(S[k])?S[k]:(S[k]=[]);A.splice(0,A.length,...(Array.isArray(o)?o:[]));return}
   if(k==='ts'){S.ts=o&&typeof o==='object'&&!Array.isArray(o)?o:{};if(!Array.isArray(S.ts.data))S.ts.data=[];if(!Array.isArray(S.ts.cs))S.ts.cs=[];return}
   if(k==='slq'&&S.slq&&typeof S.slq==='object'){Object.keys(S.slq).forEach(x=>delete S.slq[x]);Object.assign(S.slq,o||{});return}
@@ -3958,7 +3958,7 @@ async function persist(){
   if(typeof maskOn==='function'&&maskOn()){DIRTY=false;saveStatus();return} // đang che dữ liệu (chế độ nhà phát triển): không lưu
   if(SAVING){schedulePersist();return}
   const cur=collectAll();const ups=[],dels=[];
-  cur.forEach((v,k)=>{if(SNAP.get(k)!==v.j&&REJ.get(k)!==v.j)ups.push({k,c:v.c,id:v.id,j:v.j})});
+  cur.forEach((v,k)=>{if((SNAP.get(k)??STARTUP_DEFAULTS.get(k))!==v.j&&REJ.get(k)!==v.j)ups.push({k,c:v.c,id:v.id,j:v.j})});
   SNAP.forEach((j,k)=>{
     const sep=k.indexOf('|'),c=k.slice(0,sep),id=k.slice(sep+1);
     const managed=c==='kv'?KV_KEYS.includes(id):Object.hasOwn(ARR,c)||['classes','sess','dt','so','ltc','fb'].includes(c);
@@ -3975,13 +3975,14 @@ async function persist(){
       if(own){const nk='staff|'+own.ten;const up=ups.find(u=>u.k===nk);
         const dk=dels.find(k=>k.startsWith('staff|')&&(()=>{try{return String(JSON.parse(SNAP.get(k)).email||'').toLowerCase()===em}catch(e){return false}})());
         if(up){const {data,error}=await SB.rpc('self_staff',{p_old:dk?dk.slice(6):(SNAP.has(nk)?own.ten:own.ten),p_new:JSON.parse(up.j)});
-          if(!error&&data){SNAP.set(nk,up.j);if(dk)SNAP.delete(dk);handled.add(nk);if(dk)handled.add(dk);if(dk){S.me=S.real=own.ten}}
+          if(!error&&data){SNAP.set(nk,up.j);BOOT_ROWS.delete(nk);if(dk){SNAP.delete(dk);BOOT_ROWS.delete(dk)}handled.add(nk);if(dk)handled.add(dk);if(dk){S.me=S.real=own.ten}}
           else if(error)toast('Không lưu được thông tin cá nhân: '+(error.message||''))}}}
     if(!admin){ups.forEach(u=>{if(ADMIN_ONLY(u.k)&&!handled.has(u.k))skip.add(u.k)});dels.forEach(k=>{if(ADMIN_ONLY(k)&&!handled.has(k))skip.add(k)})}
     ups.splice(0,ups.length,...ups.filter(u=>!handled.has(u.k)));dels.splice(0,dels.length,...dels.filter(k=>!handled.has(k)));
     const rows=[...ups.filter(u=>!skip.has(u.k)).map(u=>({c:u.c,id:u.id,j:u.j})),...dels.filter(k=>!skip.has(k)).map(k=>{const i=k.indexOf('|');return{c:k.slice(0,i),id:k.slice(i+1),j:null}})];
     const rej=new Set([...await sbUpsert(rows),...skip]);
-    ups.forEach(u=>{if(!rej.has(u.k))SNAP.set(u.k,u.j)});dels.forEach(k=>{if(!rej.has(k))SNAP.delete(k)});
+    ups.forEach(u=>{if(!rej.has(u.k)){SNAP.set(u.k,u.j);BOOT_ROWS.delete(u.k)}});
+    dels.forEach(k=>{if(!rej.has(k)){SNAP.delete(k);BOOT_ROWS.delete(k)}});
     { const soK=ups.filter(u=>u.c==='so'&&!rej.has(u.k)).map(u=>u.id);if(soK.length)soKick(soK); }
     if(rej.size){
       ups.forEach(u=>{if(rej.has(u.k))REJ.set(u.k,u.j)});dels.forEach(k=>{if(rej.has(k))REJ.set(k,'')});
@@ -3997,8 +3998,8 @@ async function persist(){
 function applyRemote(recs,force){
   if(!recs.length)return false;const cur=force?null:collectAll();let changed=false,roles=false;
   recs.forEach(r=>{const k=r.c+'|'+r.id;
-    if(!force&&(r.j?SNAP.get(k)===r.j:!SNAP.has(k)))return; // không có gì mới
-    if(!force&&cur.has(k)&&cur.get(k).j!==SNAP.get(k)&&!(r.c==='so'&&r.j&&S.so[r.id]&&String((()=>{try{return JSON.parse(r.j).mk}catch(e){return ''}})()||'')>String(S.so[r.id].mk||'')))return; // đang sửa dở trên máy này (trừ sổ đã sang tháng mới trên máy chủ)
+    if(!force&&(r.j?SNAP.get(k)===r.j||BOOT_ROWS.get(k)===r.j:!SNAP.has(k)))return; // không có gì mới
+    if(!force&&cur.has(k)&&cur.get(k).j!==(SNAP.get(k)??STARTUP_DEFAULTS.get(k))&&!(r.c==='so'&&r.j&&S.so[r.id]&&String((()=>{try{return JSON.parse(r.j).mk}catch(e){return ''}})()||'')>String(S.so[r.id].mk||'')))return; // đang sửa dở trên máy này (trừ sổ đã sang tháng mới trên máy chủ)
     let o=null;if(r.j){try{o=JSON.parse(r.j,revive)}catch(e){return}}changed=true;
     if(ARR[r.c]){const [g,key]=ARR[r.c];const A=g();const i=A.findIndex(x=>x[key]===r.id);if(o){i>=0?A[i]=o:A.push(o)}else if(i>=0)A.splice(i,1);if(r.c==='staff'||r.c==='roles')roles=true}
     else if(r.c==='classes'){const [mk,cid]=r.id.split('~');const A=S.months[mk]??=[];const i=A.findIndex(x=>x.id===cid);if(o){i>=0?A[i]=o.c:A.push(o.c)}else if(i>=0)A.splice(i,1)}
@@ -4007,6 +4008,8 @@ function applyRemote(recs,force){
     else if(r.c==='ltc'){S.ltc??={};if(o)S.ltc[r.id]=o;else delete S.ltc[r.id];ltSched.c={}}
     else if(r.c==='kv')setKV(r.id,o);
     else if(r.c==='fb'){S.fb??={};Object.keys(S.fb).forEach(k=>{if(k.slice(0,k.indexOf('|'))===r.id)delete S.fb[k]});if(o)Object.assign(S.fb,o)}
+    STARTUP_DEFAULTS.delete(k);
+    BOOT_ROWS.delete(k);
     if(r.j)SNAP.set(k,r.j);else SNAP.delete(k);
   });
   if(roles){refreshRoles();initWho()}
@@ -4114,9 +4117,8 @@ function weeksOf(mk){const [y,m]=mk.split('-').map(Number);const W=[];let d=new 
 if(BOOT.seed){S.settings={startAt:new Date()};S.deRaw=D.de||{};window.__dump=()=>[...collectAll().values()];return}
 /* ----- Khởi động ----- */
 loadRecords(BOOT.records);LAST_SYNC=maxTs(BOOT.records);S.me=S.real=BOOT.me;
-SNAP=new Map();BOOT.records.forEach(r=>{if(r.j)SNAP.set(r.c+'|'+r.id,r.j)});
-// bản ghi tải về có thể khác chuỗi do chuẩn hóa → chụp lại theo dữ liệu đang có để không ghi đè vô cớ
-collectAll().forEach((v,k)=>{if(SNAP.has(k))SNAP.set(k,v.j)});
+// Lần đồng bộ đầu có thể đọc lại các hàng vừa tải trong cửa sổ thời gian chồng lấn.
+BOOT.records.forEach(r=>{if(r.j)BOOT_ROWS.set(r.c+'|'+r.id,r.j)});
 NOW=new Date();setInterval(()=>{NOW=new Date();if(!$('#ov').classList.contains('on'))_rerenderQuiet()},60000);
 function _rerenderQuiet(){const y=$('#main').scrollTop;renderNav();const v=view();VIEWS[v]($('#v-'+v));$('#main').scrollTop=y}
 setInterval(pull,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
@@ -6860,7 +6862,22 @@ function newProj2(){
     tb.querySelectorAll('tr[data-r]').forEach(tr=>window.freeProjectPicker?.(tr.querySelector('.pr-pt'),lam=>job(Dr.rows[+tr.dataset.r],lam),Dr.rows[+tr.dataset.r].pt));
   };
   tb.addEventListener('input',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;const r=Dr.rows[+tr.dataset.r];const c=e.target.classList;if(c.contains('pr-nd'))r.nd=e.target.value;else if(c.contains('pr-d'))r.d=e.target.value;else if(c.contains('pr-bd'))r.bd=e.target.value;else if(c.contains('pr-kt'))r.kt=e.target.value});
-  tb.addEventListener('change',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;if(e.target.classList.contains('pr-pt')){const i=+tr.dataset.r;Dr.rows[i].pt=e.target.value;for(let j=i+1;j<Dr.rows.length;j++)if(!Dr.rows[j].pt&&window.freeProjectEligible?.(job(Dr.rows[j],e.target.value))){Dr.rows[j].pt=e.target.value}draw()}});
+  tb.addEventListener('change',e=>{
+    const tr=e.target.closest('tr[data-r]');
+    if(!tr||!e.target.classList.contains('pr-pt'))return;
+    const index=+tr.dataset.r,lam=e.target.value;
+    Dr.rows[index].pt=lam;
+    const assigned=Dr.rows.filter(r=>r.pt===lam).map(r=>job(r));
+    for(const row of Dr.rows.slice(index+1)){
+      if(!lam||row.pt)continue;
+      const candidate=job(row,lam);
+      if(window.freeProjectEligible?.(candidate,assigned)){
+        row.pt=lam;
+        assigned.push(candidate);
+      }
+    }
+    draw();
+  });
   const syncN=()=>{const n=D1('#p_n');if(n)n.value=Dr.rows.length};
   const blank=()=>({nd:'',pt:'',d:'',bd:'',kt:''});
   tb.addEventListener('click',e=>{const b=e.target.closest('.pr-x');if(!b)return;if(Dr.rows.length<=1){toast('Dự án cần ít nhất 1 buổi');return}Dr.rows.splice(+b.closest('tr').dataset.r,1);draw();syncN()});
@@ -11221,9 +11238,18 @@ function soAttendanceDate(so,i){
   const workMode=it=>mode(it.cls&&it.type==='truc'?clsById(it.cls)?.hinh:
     it.hinh||S.projects.find(p=>p.id===it.pid)?.hinh);
   const timed=it=>it.date&&Number.isFinite(+new Date(it.date))&&it.bd&&it.kt&&it.bd<it.kt;
-  const types=new Set(['truc','kemhs','kemnhom','giasu','daotao','luyende']);
+  const isDuty=job=>job.type==='truc'||job.type==='luyende';
+  const overlapsJob=(job,it,ignore)=>it!==job.source&&!ignore.has(it)&&
+    it.lam===job.lam&&timed(it)&&sameDay(it.date,job.date)&&ovl(it.bd,it.kt,job.bd,job.kt);
+  function dutyWarning(job,ignore=new Set(),draft=[]){
+    if(!job.lam||!timed(job))return '';
+    const conflict=[...allItems(),...draft].find(it=>isDuty(it)&&overlapsJob(job,it,ignore));
+    if(!conflict)return '';
+    const name=clsById(conflict.cls||conflict.classId)?.ten||conflict.ten||'luyện đề';
+    return `⚠ Đang trực ${name} ${conflict.bd}–${conflict.kt} cùng thời gian`;
+  }
   function reason(job,ignore=new Set(),draft=[]){
-    if(!job.lam)return '';
+    if(!job.lam||isDuty(job))return '';
     if(!timed(job))return 'ngoài giờ rảnh';
     const covered=slotsOn(job.lam,new Date(job.date)).filter(s=>s.bd<=job.bd&&s.kt>=job.kt);
     if(!covered.length)return 'ngoài giờ rảnh';
@@ -11231,18 +11257,18 @@ function soAttendanceDate(so,i){
     const training=Object.values(S.dt||{}).flat().filter(it=>
       it.lam===job.lam||(dtPeople().includes(job.lam)&&it.att?.[job.lam]?.co!==false))
       .map(it=>({...it,type:'daotao',lam:job.lam}));
-    const conflict=[...allItems().filter(it=>types.has(it.type)),...training,...draft].find(it=>
-      it!==job.source&&!ignore.has(it)&&it.lam===job.lam&&timed(it)&&
-      sameDay(it.date,job.date)&&ovl(it.bd,it.kt,job.bd,job.kt));
+    const conflict=[...allItems(),...training,...draft]
+      .find(it=>overlapsJob(job,it,ignore));
     if(!conflict)return '';
     const label=conflict.type==='daotao'?'Đào tạo':
       conflict.type==='truc'&&window.isLD?.(clsById(conflict.cls))?'Luyện đề':
-      conflict.type==='truc'?shortT(conflict):TYPE_NAME[conflict.type]||'Luyện đề';
+      conflict.type==='truc'?shortT(conflict):TYPE_NAME[conflict.type]||conflict.ten||'công việc';
     return `trùng ${label} lúc ${conflict.bd}`;
   }
   const sameAssignment=(a,b)=>a&&b&&a.lam===b.lam&&sameDay(a.date,b.date)&&
-    a.bd===b.bd&&a.kt===b.kt&&workMode(a)===workMode(b);
+    a.bd===b.bd&&a.kt===b.kt&&(isDuty(b)||workMode(a)===workMode(b));
   const report=(job,why)=>toast(`${job.lam}: ${why}`);
+  const showWarnings=warnings=>{if(warnings.size)toast([...warnings].join(' · '))};
   const proposal=(source,lam,d,bd,kt,hinh)=>({...source,source,lam,date:formDate(d),bd,kt,hinh});
 
   // Các hộp thoại gốc gọi hàm này trước khi gán onclick. Gắn kiểm tra
@@ -11259,10 +11285,16 @@ function soAttendanceDate(so,i){
         const {jobs,exclude=[]}=getJobs();
         const ignore=new Set(exclude);
         const failures=[];
+        const warnings=new Set();
         jobs.forEach((job,i)=>{
-          if(!job.force&&sameAssignment(job.source,job)&&!jobs.some((other,j)=>j!==i&&
-            other.lam===job.lam&&sameDay(other.date,job.date)&&ovl(other.bd,other.kt,job.bd,job.kt)))return;
-          const why=reason(job,ignore,jobs.slice(0,i));
+          if(!job.force&&sameAssignment(job.source,job))return;
+          const draft=jobs.filter((_,j)=>j!==i);
+          if(isDuty(job)){
+            const warning=dutyWarning(job,ignore,draft);
+            if(warning)warnings.add(warning);
+            return;
+          }
+          const why=reason(job,ignore,draft);
           if(why)failures.push({job,why});
         });
         const list=failures.map(({job,why})=>`${job.lam}: ${why}`).join(' · ');
@@ -11310,6 +11342,7 @@ function soAttendanceDate(so,i){
           }
           if(changed.some(it=>it.ghiDe?.at===audit.at))schedulePersistSafe();
         }
+        showWarnings(warnings);
         return result;
       };
     }
@@ -11319,7 +11352,7 @@ function soAttendanceDate(so,i){
   // Người có quyền ghi đè có thể mở danh sách đầy đủ theo yêu cầu.
   const pools=new WeakMap();
   const pickerContainers=new WeakSet();
-  function picker(select,getJobs,container=$('#md'),keep=''){
+  function picker(select,getJobs,container=$('#md'),keep='',duty=false,ignore=new Set()){
     if(!select||select.disabled)return;
     let pool=pools.get(select);
     if(!pool){
@@ -11330,7 +11363,7 @@ function soAttendanceDate(so,i){
       }
       pool={all,expanded:false,keep};
       pools.set(select,pool);
-      if(isMgr()){
+      if(!duty&&isMgr()){
         const toggle=document.createElement('button');
         toggle.type='button';toggle.className='btn sm frCandidates';
         toggle.textContent='Hiện người cần ghi đè';
@@ -11344,10 +11377,11 @@ function soAttendanceDate(so,i){
       const candidates=pool.all.filter(o=>{
         if(!o.value)return true;
         const jobs=getJobs(o.value);
-        const why=jobs.map(j=>reason(j)).find(Boolean);
+        const why=jobs.map((job,i)=>duty?dutyWarning(job,ignore,jobs.slice(0,i)):reason(job)).find(Boolean);
         const title=o.dataset.frTitle??=o.textContent;
-        o.textContent=why&&(pool.expanded||o.value===pool.keep)?`${title} – ${why}`:title;
-        return !why||pool.expanded||o.value===pool.keep;
+        const visible=duty||pool.expanded||o.value===pool.keep;
+        o.textContent=why&&visible?`${title} – ${why}`:title;
+        return !why||visible;
       });
       select.replaceChildren(...candidates);
       select.value=current;
@@ -11384,24 +11418,45 @@ function soAttendanceDate(so,i){
     const field=$(select);
     if(!field||field.disabled)return;
     const make=lam=>({...single(prefix,source,lam,hinh?.()??source?.hinh),force});
-    picker(field,lam=>[make(lam)],$('#md'),source?.lam);
+    picker(field,lam=>[make(lam)],$('#md'),source?.lam,isDuty(source));
     guard(buttons,()=>({jobs:[make(field.value)]}));
   }
 
+  const modeRadio=(value,text,selected,first)=>`<button type="button" role="radio" data-value="${value}" aria-checked="${value===selected}" tabindex="${value===selected||first?0:-1}">${text}</button>`;
+  function bindModeRadios(group,onSelect){
+    const buttons=Array.from(group.querySelectorAll('[role="radio"]'));
+    buttons.forEach((button,index)=>{
+      button.onclick=()=>{
+        buttons.forEach(radio=>{
+          radio.setAttribute('aria-checked',String(radio===button));
+          radio.tabIndex=radio===button?0:-1;
+        });
+        onSelect(button.dataset.value);
+      };
+      button.onkeydown=event=>{
+        const step={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[event.key];
+        if(!step)return;
+        event.preventDefault();
+        const next=buttons[(index+step+buttons.length)%buttons.length];
+        next.focus();
+        next.click();
+      };
+    });
+  }
   const freeForm=freeModal;
   freeModal=function(slot){
     freeForm.apply(this,arguments);
     const button=$('#ok'),save=button.onclick;
+    let hinh=modes.includes(slot?.hinh)?slot.hinh:'';
     $('#fr_kt').closest('label').insertAdjacentHTML('afterend',
-      `<label class="full">Hình thức<select class="f" id="fr_hinh" required aria-describedby="fr_hinh_err"><option value="">— Chọn hình thức —</option>${opts(modes,slot?.hinh)}</select><small id="fr_hinh_err" role="alert" style="color:var(--bad)"></small></label>`);
+      `<div class="fld full"><span id="fr_hinh_label">Hình thức</span><div class="frModeRadios" id="fr_hinh" role="radiogroup" aria-labelledby="fr_hinh_label" aria-required="true" aria-describedby="fr_hinh_err">${modes.map((value,index)=>modeRadio(value,value,hinh,!hinh&&index===0)).join('')}</div><small id="fr_hinh_err" role="alert" style="color:var(--bad)"></small></div>`);
     const field=$('#fr_hinh'),error=$('#fr_hinh_err');
-    field.onchange=()=>{error.textContent='';field.removeAttribute('aria-invalid')};
+    bindModeRadios(field,value=>{hinh=value;error.textContent='';field.removeAttribute('aria-invalid')});
     button.onclick=function(event){
-      if(!modes.includes(field.value)){
+      if(!hinh){
         error.textContent='Chọn hình thức Online hoặc Offline';
-        field.setAttribute('aria-invalid','true');field.focus();return;
+        field.setAttribute('aria-invalid','true');field.querySelector('button').focus();return;
       }
-      const hinh=field.value;
       const old=new Set(S.free);
       const result=save.call(this,event);
       if(!field.isConnected||!$('#ov').classList.contains('on')){
@@ -11466,7 +11521,7 @@ function soAttendanceDate(so,i){
     wireSingle({prefix:'#t_',select:'#t_ta',buttons:['#save','#nop','#dy','#mgrSave'],source:job});
     const actual=$('#gv_ta');
     if(actual){
-      picker(actual,lam=>[{...job,source:job,lam}],$('#md'),job.lam);
+      picker(actual,lam=>[{...job,source:job,lam}],$('#md'),job.lam,true);
       guard(['#gv_ok'],()=>({jobs:[{...job,source:job,lam:actual.value||job.lam}]}));
     }
   };
@@ -11487,7 +11542,8 @@ function soAttendanceDate(so,i){
         .map(s=>({...common,source:s,date:s.date,bd:s.bd,kt:s.kt}))];
     }
     const inputs=[0,1,2].map(i=>$('#m_ta'+i));
-    for(const input of inputs)picker(input,jobs,$('#md'),input.value);
+    const replaced=new Set(existing);
+    for(const input of inputs)picker(input,jobs,$('#md'),input.value,true,replaced);
     guard(['#m_ok'],()=>({jobs:[...new Set(inputs.map(s=>s.value).filter(Boolean))].flatMap(jobs),exclude:existing}));
   };
 
@@ -11495,20 +11551,17 @@ function soAttendanceDate(so,i){
   genSessions=function(month,id){
     const prior=new Set(S.sess[month]||[]);
     generate.apply(this,arguments);
-    const rejected=new Map();
+    if(approvedJobs)return;
+    const warnings=new Set();
     const added=S.sess[month].filter(job=>job.lam&&!job.old&&job.date>NOW&&!prior.has(job));
     const ignore=new Set(added);
-    const accepted=[];
+    const earlier=[];
     for(const job of added){
-      const authorized=approvedJobs?.some(j=>j.type==='truc'&&(!j.classId||j.classId===job.cls)&&sameAssignment(j,job));
-      const why=authorized?'':reason(job,ignore,accepted);
-      if(why){rejected.set(why,(rejected.get(why)||0)+1);job.lam=''}
-      else accepted.push(job);
+      const warning=dutyWarning(job,ignore,earlier);
+      if(warning)warnings.add(warning);
+      earlier.push(job);
     }
-    if(rejected.size){
-      const message='Ca chưa phân công · '+[...rejected].map(([why,count])=>`${count} ${why}`).join(' · ');
-      setTimeout(()=>toast(message),0);
-    }
+    if(warnings.size)setTimeout(()=>showWarnings(warnings),0);
   };
 
   const editTutor=gsTaModal;
@@ -11532,7 +11585,7 @@ function soAttendanceDate(so,i){
 
   // Dùng từ hai biểu mẫu dự án trong nang-cap.js, nơi các hàng được dựng lại.
   window.freeProjectPicker=(select,make,existing)=>picker(select,lam=>[make(lam)],select.closest('tbody'),existing);
-  window.freeProjectEligible=job=>!reason(job);
+  window.freeProjectEligible=(job,draft)=>!reason(job,new Set(),draft);
   window.freeProjectGuard=(make,exclude)=>guard(['#ok'],()=>({jobs:make(),exclude:exclude?.()}));
 
   const give=giveFromSlot;
@@ -11561,15 +11614,26 @@ function soAttendanceDate(so,i){
     [data-fr-mode][hidden]{display:none!important}
     .frSlot small{font-weight:600}.frSlot [data-fe]{cursor:pointer}
     .frCandidates{align-self:flex-start}.frOverride small{color:var(--bad)}
+    .frModeRadios{display:flex;gap:8px}
+    .frModeRadios button{min-height:40px;padding:4px 10px;border:1px solid var(--fr-border,#cbd5e1);border-radius:8px;background:transparent;color:var(--fr-color,#334155);font:inherit;font-weight:600;cursor:pointer}
+    #fr_hinh button{flex:1}
+    .frModeRadios button[data-value="Online"]{--fr-color:#1d4ed8;--fr-border:#bfdbfe}
+    .frModeRadios button[data-value="Offline"]{--fr-color:#166534;--fr-border:#bbf7d0}
+    .frModeRadios button[aria-checked="true"]{background:var(--fr-color,#334155);border-color:var(--fr-color,#334155);color:#fff}
+    .frModeRadios button:focus-visible{outline:2px solid var(--fr-color,#334155);outline-offset:2px}
   `;
   document.head.append(css);
   let filter='';
-  const filterOptions=()=>`<label class="row">Hình thức <select class="f" aria-label="Lọc hình thức" id="frFilter"><option value="">Tất cả</option>${opts(modes,filter)}</select></label>`;
+  const filterOptions=()=>`<div class="row">Hình thức <div class="frModeRadios" role="radiogroup" aria-label="Lọc hình thức" id="frFilter">${modeRadio('','Tất cả',filter)}${modes.map(value=>modeRadio(value,value,filter)).join('')}</div></div>`;
   const bindFilter=el=>{
     if(!isMgr())return;
     el.querySelector('.top')?.insertAdjacentHTML('afterend',filterOptions());
     const control=el.querySelector('#frFilter');
-    if(control)control.onchange=()=>{filter=control.value;rerender()};
+    if(control)bindModeRadios(control,value=>{
+      filter=value;
+      rerender();
+      el.querySelector('#frFilter [aria-checked="true"]')?.focus({preventScroll:true});
+    });
   };
   const workView=VIEWS['lich-lam-viec'];
   VIEWS['lich-lam-viec']=function(el){
@@ -11922,6 +11986,12 @@ try{rerender()}catch(e){}
 
 }
 
+// Chụp trạng thái sau khi các mô-đun đã chuẩn hóa dữ liệu và dựng giao diện.
+const serverKeys=new Set(BOOT.records.filter(r=>r.j).map(r=>r.c+'|'+r.id));
+collectAll().forEach((v,k)=>{
+  if(BOOT_ROWS.has(k))SNAP.set(k,v.j);
+  else STARTUP_DEFAULTS.set(k,v.j);
+});
 
 
 }
