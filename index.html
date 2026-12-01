@@ -12431,6 +12431,7 @@ function soAttendanceDate(so,i){
     });
   };
 
+  let workFreeFilter='';
   VIEWS['lich-lam-viec']=function(el){
     if(!isAssistant())return VIEWS[availabilityRoute].apply(this,arguments);
     const who=ME(),mk=S.month;
@@ -12451,21 +12452,35 @@ function soAttendanceDate(so,i){
       add(s.date,s.bd,entry(label,s.bd,s.kt,`data-work-duty="${esc(s.id)}"`,hasReport(s)?'Đã gửi báo cáo':'Chưa gửi báo cáo'));
     }
     const [year,month]=mk.split('-').map(Number);
+    const managesOffice=has(who,'Nhân sự quản lý')||has(who,'Trưởng phòng quản lý');
     for(let d=new Date(year,month-1,1);d.getMonth()===month-1;d=addD(d,1)){
       for(const it of timedTasks(who,d).filter(it=>it.type!=='truc'||it._gv)){
         if(it._gv&&duty.some(s=>s.id===it.id&&s.lam===who))continue;
         add(d,it.bd,entry(lvLb(it),it.bd,it.kt,it.id?`data-it="${esc(it.id)}"`:'',
           it.hs?.some(h=>h.moi)?'HS mới':''));
       }
-      if(has(who,'Nhân sự quản lý')||has(who,'Trưởng phòng quản lý')){
-        for(const s of slotsOn(who,d))add(d,s.bd,entry(s.ghiChu||s.lyDo||'Trực văn phòng',s.bd,s.kt));
+      for(const s of slotsOn(who,d)){
+        if(managesOffice&&s.lyDo){
+          add(d,s.bd,entry(s.ghiChu||s.lyDo,s.bd,s.kt));
+        }else if(!workFreeFilter||mode(s.hinh)===workFreeFilter){
+          add(d,s.bd,mark(s,`<span>${esc(s.bd)}–${esc(s.kt)}</span>`));
+        }
       }
     }
     el.innerHTML=head('Lịch làm việc','',`<select class="f" id="workMonth" aria-label="Chọn tháng">${opts}</select>`)+
+      `<div class="card" style="margin-bottom:8px">
+        <div class="muted" style="margin-bottom:6px"><b>Ca trực</b> · Buổi được giao. <b>Lịch rảnh</b> · Khung giờ đã đăng ký.</div>
+        <div class="row">Lọc lịch rảnh <div class="frModeRadios" id="workFreeFilter" role="radiogroup" aria-label="Lọc lịch rảnh">${modeRadio('','Tất cả',workFreeFilter)}${modes.map(value=>modeRadio(value,value,workFreeFilter)).join('')}</div></div>
+      </div>`+
       ([...byDay].sort(([a],[b])=>a.localeCompare(b)).map(([,day])=>
         `<section class="card" style="margin-bottom:8px"><h2>${THU_FULL[thuOf(day.date)]}, ${fd(day.date)}/${year}</h2>${day.items.sort((a,b)=>a.bd.localeCompare(b.bd)).map(it=>it.html).join('')}</section>`
-      ).join('')||'<div class="card muted">Chưa có việc được giao trong tháng này.</div>');
+      ).join('')||'<div class="card muted">Không có ca trực, công việc hoặc lịch rảnh phù hợp trong tháng này.</div>');
     el.querySelector('#workMonth').onchange=e=>{S.month=e.target.value;rerender()};
+    bindModeRadios(el.querySelector('#workFreeFilter'),value=>{
+      workFreeFilter=value;
+      rerender();
+      el.querySelector('#workFreeFilter [aria-checked="true"]')?.focus({preventScroll:true});
+    });
     bindItems(el);
     el.querySelectorAll('[data-work-duty]').forEach(button=>button.onclick=()=>{
       const session=(S.sess[mk]||[]).find(s=>s.id===button.dataset.workDuty&&s.lam===who);
@@ -12507,6 +12522,163 @@ function soAttendanceDate(so,i){
       });
     };
   }
+})();
+
+
+// ===== Sổ theo dõi: toàn màn hình =====
+(() => {
+  const bookView = VIEWS['so-web'];
+  const key = 'vlsn-so-fullscreen';
+  const root = document.documentElement;
+  let preferred = false;
+  let native = false;
+  let backScroll;
+  try { preferred = sessionStorage.getItem(key) === '1'; } catch (_) {}
+
+  const style = document.createElement('style');
+  style.textContent = `
+    body:has(#v-so-web.so-fullscreen) :is(.app>aside,#mbar,#msheet,#devBar,#bkBtn,.masknote){display:none!important}
+    body:has(#v-so-web.so-fullscreen) #main{
+      position:fixed;inset:0;z-index:10;overflow:auto;background:var(--bg,#fff);
+      padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right))
+              max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    }
+    .so-fullscreen-frame{display:contents}
+    .so-fullscreen-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+    .so-fullscreen-warning{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+    #v-so-web [data-so-fullscreen]{
+      flex:0 0 auto;margin-left:auto;min-height:36px;padding:6px 10px;
+      border:0;border-radius:8px;background:#1d4ed8;color:#fff;
+      font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 5px #0003;
+    }
+    #v-so-web.so-fullscreen [data-so-fullscreen]{background:#ea580c;color:#000}
+    #v-so-web [data-so-fullscreen]:hover{box-shadow:0 3px 8px #0005;text-decoration:underline}
+    #v-so-web [data-so-fullscreen]:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+    @media(max-width:600px){#v-so-web [data-so-fullscreen]{min-height:40px}}
+    #v-so-web.so-fullscreen{height:100%}
+    #v-so-web.so-fullscreen .so-fullscreen-frame{display:flex;flex-direction:column;min-height:100%}
+    #v-so-web.so-fullscreen .so-fullscreen-frame>*{flex-shrink:0}
+    #v-so-web.so-fullscreen .top{gap:6px;margin-bottom:6px}
+    #v-so-web.so-fullscreen .top :is(.demo-note,#bellBtn){display:none}
+    #v-so-web.so-fullscreen .sow{flex:1 0 35dvh;max-height:none}
+  `;
+  document.head.append(style);
+
+  function remember(value) {
+    preferred = value;
+    try {
+      if (value) sessionStorage.setItem(key, '1');
+      else sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  function show(el, active) {
+    const table = el.querySelector('.sow');
+    const x = table.scrollLeft, y = table.scrollTop;
+    el.classList.toggle('so-fullscreen', active);
+    el.querySelector('[data-so-fullscreen]').textContent =
+      active ? '✕ Thoát toàn màn hình' : '⛶ Toàn màn hình';
+    table.scrollLeft = x;
+    table.scrollTop = y;
+  }
+
+  function addBackEntry() {
+    if (history.state?.[key]) return;
+    try { history.pushState({ ...history.state, [key]: true }, ''); } catch (_) {}
+  }
+
+  async function exitNative() {
+    if (!native || document.fullscreenElement !== root) return;
+    native = false;
+    try { await document.exitFullscreen(); } catch (_) {}
+  }
+
+  function leave(fromBack = false) {
+    const el = document.querySelector('#v-so-web.so-fullscreen');
+    if (!el) return;
+    const table = el.querySelector('.sow');
+    backScroll = { table, x: table.scrollLeft, y: table.scrollTop };
+    remember(false);
+    show(el, false);
+    exitNative();
+    if (!fromBack && history.state?.[key]) history.back();
+    else if (!fromBack) backScroll = undefined;
+  }
+
+  window.addEventListener('popstate', e => {
+    if (e.state?.[key]) return;
+    leave(true);
+    if (!backScroll) return;
+    const { table, x, y } = backScroll;
+    backScroll = undefined;
+    // The browser can restore its history scroll position after popstate.
+    requestAnimationFrame(() => {
+      table.scrollLeft = x;
+      table.scrollTop = y;
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.querySelector('#ov.on')) leave();
+  }, true);
+  document.addEventListener('fullscreenchange', () => {
+    if (native && !document.fullscreenElement) {
+      native = false;
+      leave();
+    }
+  });
+
+  VIEWS['so-web'] = Object.assign(function(el) {
+    const result = bookView.apply(this, arguments);
+    const top = el.querySelector('.top');
+    const table = el.querySelector('.sow');
+    if (!top || !table) {
+      el.classList.remove('so-fullscreen');
+      exitNative();
+      return result;
+    }
+    const frame = document.createElement('div');
+    frame.className = 'so-fullscreen-frame';
+    el.prepend(frame);
+    while (frame.nextElementSibling) {
+      const child = frame.nextElementSibling;
+      frame.append(child);
+      if (child === table || child.contains(table)) break;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('data-so-fullscreen', '');
+    const summary = [...frame.querySelectorAll(':scope > .row > span')].find(span =>
+      /^(?:⚠\s+\d+ học sinh nghỉ|✓ Không còn buổi nghỉ) chưa học bù/.test(span.textContent.trim()));
+    const row = document.createElement('div');
+    row.className = 'so-fullscreen-row';
+    const anchor = summary?.parentElement;
+    if (summary && !summary.matches('.buok')) {
+      summary.classList.add('so-fullscreen-warning');
+      row.append(summary);
+    }
+    row.append(button);
+    if (anchor) anchor.before(row);
+    else top.after(row);
+    show(el, preferred);
+    if (preferred) addBackEntry();
+    button.onclick = async () => {
+      if (preferred) return leave();
+      remember(true);
+      show(el, true);
+      addBackEntry();
+      if (!root.requestFullscreen || document.fullscreenEnabled === false ||
+          navigator.userActivation?.isActive === false || document.fullscreenElement) return;
+      try {
+        await root.requestFullscreen();
+        native = document.fullscreenElement === root;
+        if (!document.querySelector('#v-so-web.so-fullscreen')) exitNative();
+      } catch (_) {}
+    };
+    return result;
+  }, bookView);
+  window.addEventListener('hashchange', () => {
+    if (!document.querySelector('#v-so-web.so-fullscreen')) exitNative();
+  });
 })();
 
 }
