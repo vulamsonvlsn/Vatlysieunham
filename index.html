@@ -8378,6 +8378,7 @@ const colors=new Map([
   ['Đi đào tạo','#E9D5FF'],['Họp','#BFDBFE'],['Khác','#FDE68A']
 ]);
 const defaultReason='Trực văn phòng';
+const qlStaff31=n=>{const x=STAFF.find(s=>s.ten===n);return !!x&&(x.vt||[]).some(v=>v==='Nhân sự quản lý'||v==='Trưởng phòng quản lý')}; /* 01/12: trực văn phòng/họp/đào tạo chỉ áp dụng cho nhân sự phòng QL */
 const reasonOf=s=>colors.has(s.lyDo)?s.lyDo:defaultReason;
 const badge=(reason,label=reason)=>{
   const chars=Array.from(label);
@@ -8396,7 +8397,7 @@ const rename=text=>text.replace(/Lịch rảnh (?:của )?mọi người/g,'Lị
 const baseForm=freeModal;
 freeModal=function(slot,who,pre){
   const result=baseForm.apply(this,arguments);
-  if(!qlOnlyTQ())return result;
+  if(!qlOnlyTQ()||(who&&!qlStaff31(who)))return result;
   const md=$('#md');
   md.querySelector('h3').textContent=rename(md.querySelector('h3').textContent);
   const hint=md.querySelector('.fm > .muted');
@@ -8443,6 +8444,7 @@ VIEWS['lich-lam-viec']=function(el){
   const cell=document.createElement('template');
   cellH=function(who,date,buoi){
     const html=baseCell.apply(this,arguments);
+    if(!qlStaff31(who))return html;
     const [,start,end]=buoi;
     const slots=slotsOn(who,date).filter(s=>ovl(s.bd,s.kt,start,end));
     if(!slots.length)return html;
