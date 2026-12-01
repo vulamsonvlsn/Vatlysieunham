@@ -8510,7 +8510,7 @@ const isTS=()=>tsCanEditSource()||has(ME(),TS_STAFF);
   for(const [ma,ten,role] of recruits){
     let member=STAFF.find(s=>s.ten===ten);
     if(!member)STAFF.push(member={ten,tt:'Đang hoạt động',ns:'',sdt:'',email:'',dandat:''});
-    Object.assign(member,{ma,vt:[role],phong:'TS'});
+    if(!member.tsSet){const TSR=[TS_LEAD,TS_DIRECTOR,TS_STAFF];member.vt=[role,...(member.vt||[]).filter(v=>!TSR.includes(v))];if(!member.ma)member.ma=ma;member.phong='TS';member.tsSet=1}
   }
 
   const previousWhoOpts=whoOpts;
