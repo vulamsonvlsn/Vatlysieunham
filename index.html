@@ -394,6 +394,8 @@ tr.bcgh td{background:#EEF4E6;border-top:2px solid #CFE0BC;font-weight:700}
  #msheet .inst b{display:block}
  #msheet .inst small{color:#AEB7A6}
 }
+input[data-time24] {font-variant-numeric:tabular-nums}
+input[data-time24][aria-invalid="true"] {border-color:var(--bad)}
 </style>
 </head>
 <body>
@@ -586,6 +588,36 @@ const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 const day0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const at=(d,hm)=>{const [h,m]=hm.split(':').map(Number);const x=day0(d);x.setHours(h,m);return x};
+const TIME_24=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const timeIn=(id,value,attrs='class="f"')=>`<input type="text" data-time24 inputmode="numeric" pattern="${TIME_24.source}" placeholder="HH:MM" maxlength="5" size="5" ${id?`id="${esc(id)}"`:''} value="${esc(value)}" ${attrs}>`;
+const isTimeInput=e=>e.target.matches?.('input[data-time24]');
+document.addEventListener('focus',e=>{
+  if(isTimeInput(e))e.target.dataset.timePrevious=e.target.value;
+},true);
+document.addEventListener('input',e=>{
+  if(!isTimeInput(e))return;
+  const input=e.target,value=input.value.trim();
+  if(/^\d{4}$/.test(value))input.value=value.slice(0,2)+':'+value.slice(2);
+  input.removeAttribute('aria-invalid');
+},true);
+document.addEventListener('blur',e=>{
+  if(!isTimeInput(e))return;
+  const input=e.target;
+  if(TIME_24.test(input.value)||(!input.required&&!input.value))return;
+  input.value=input.dataset.timePrevious??input.defaultValue;
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.setAttribute('aria-invalid','true');
+  toast('Giờ không hợp lệ. Nhập từ 00:00 đến 23:59.');
+},true);
+
+const caQuaDem=(bd,kt)=>TIME_24.test(bd)&&TIME_24.test(kt)&&kt<bd;
+const caKetThuc=(date,bd,kt)=>at(caQuaDem(bd,kt)?addD(date,1):date,kt);
+const caHan2h=(bd,kt)=>caQuaDem(bd,kt)||(TIME_24.test(kt||bd)&&(kt||bd)>'23:00');
+function hanTheoCa(date,bd,kt,hanCu){
+  if(!date)return hanCu??null;
+  if(caHan2h(bd,kt))return at(addD(date,1),'02:00');
+  return hanCu===undefined?at(date,'23:59'):hanCu;
+}
 function pd(s){if(!s)return null;const m=String(s).match(/(\d+)\/(\d+)\/(\d+)(?:\s+(\d+):(\d+))?/);return m?new Date(+m[3],m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)):null}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2400)}
 const nid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -665,13 +697,13 @@ function addSeries(o){
   const s={id:nid('sr'),...o};S.series.push(s);
   for(let d=day0(o.tu);d<=o.den;d=addD(d,1)){o.lich.filter(l=>l.thu===thuOf(d)).forEach(l=>{
     if(o.skip&&+day0(o.skip)===+d)return;
-    S.kem.push({id:nid('ks'),type:'kemnhom',series:s.id,hinh:o.hinh||'Offline',ten:`${o.ten} · ${fd(d)}`,lam:o.lam,giao:o.giao,date:new Date(d),bd:l.bd,kt:l.kt,han:at(d,'23:59'),hs:[],noidung:o.noidung||'',nhanxet:'',
+    S.kem.push({id:nid('ks'),type:'kemnhom',series:s.id,hinh:o.hinh||'Offline',ten:`${o.ten} · ${fd(d)}`,lam:o.lam,giao:o.giao,date:new Date(d),bd:l.bd,kt:l.kt,han:hanTheoCa(d,l.bd,l.kt),hs:[],noidung:o.noidung||'',nhanxet:'',
       state:d<day0(NOW)?(d.getDate()%3?'Đã duyệt':null):null})})}
   return s;
 }
 
 /* ---------- GIA SƯ (ví dụ) ---------- */
-const mkB=(d,bd,kt,o={})=>({id:nid('b'),type:'giasu',date:at(d,bd),bd,kt,han:at(d,'23:59'),noidung:'',btvnTruoc:'',btvnNay:'',diem:'',state:null,...o});
+const mkB=(d,bd,kt,o={})=>({id:nid('b'),type:'giasu',date:at(d,bd),bd,kt,han:hanTheoCa(d,bd,kt),noidung:'',btvnTruoc:'',btvnNay:'',diem:'',state:null,...o});
 S.projects=[];if(!PROD){
 S.projects=[
 ];
@@ -682,11 +714,15 @@ S.projects.forEach(p=>p.buoi.forEach(b=>{b.pid=p.id;b.lam=p.lam;b.giao=p.giao}))
 /* ---------- TRẠNG THÁI THỐNG NHẤT ---------- */
 const XOA_CHO='Đã đề nghị xoá ca';
 const xoaCho=it=>it.xoaDN?.st==='cho';
-const hanGoc=it=>it.type==='truc'&&it.date?day0(addD(it.date,1)):(it.han||null);
+const hanGoc=it=>hanTheoCa(it.date,it.bd,it.kt,it.type==='truc'&&it.date?day0(addD(it.date,1)):(it.han||null));
 const hanGiaHan=it=>{const h=it.giaHan?.han&&new Date(it.giaHan.han);return h&&Number.isFinite(+h)?h:null};
 const hanOf=it=>xoaCho(it)?null:(hanGiaHan(it)||hanGoc(it));
-const hanGvOf=s=>xoaCho(s)?null:(hanGiaHan(s)||at(s.date,'23:59'));
-const hanText=h=>fd(h)+' '+ft(h);
+const hanGvOf=s=>xoaCho(s)?null:(hanGiaHan(s)||hanTheoCa(s.date,s.bd,s.kt));
+const hanText=h=>h?ft(h)+' ngày '+fd(h):'';
+const reportLateOf=it=>it.submitted&&(hanGiaHan(it)||caHan2h(it.bd,it.kt))
+  ?new Date(it.submitted)>hanOf(it):it.late;
+const gvReportLateOf=s=>s.gvr?.at&&(hanGiaHan(s)||caHan2h(s.bd,s.kt))
+  ?new Date(s.gvr.at)>hanGvOf(s):s.gvr?.late;
 function syncReportLate(it){
   const h=hanOf(it);
   if(!h)return;
@@ -709,7 +745,14 @@ const GRACE=12*36e5; // sau hạn 12 giờ vẫn nộp được (tính nộp mu�
 function st(it){
   if(xoaCho(it))return XOA_CHO;
   if(hanGiaHan(it)&&it.state==='Nộp muộn'&&!it.submitted)return it.type==='truc'?'Hoàn thành':'Đã duyệt';
-  if(['Đã duyệt','Hoàn thành','Nộp muộn','Chờ duyệt'].includes(it.state))return it.state;
+  if(['Đã duyệt','Hoàn thành','Nộp muộn'].includes(it.state)){
+    if(it.submitted&&(hanGiaHan(it)||caHan2h(it.bd,it.kt))){
+      if(reportLateOf(it))return 'Nộp muộn';
+      if(it.state==='Nộp muộn')return it.type==='truc'?'Hoàn thành':'Đã duyệt';
+    }
+    return it.state;
+  }
+  if(it.state==='Chờ duyệt')return it.state;
   const h=hanOf(it);
   if(dangGiaHan(it))return 'Đang làm';
   if(h&&h<NOW)return it.state==='Bị trả lại'?'Bị trả lại':(NOW-h<=GRACE?'Trễ hạn':'Quá hạn');
@@ -1073,7 +1116,7 @@ function newMonth(){
   S.month=k;genSessions(k);rerender();toast(`Đã tạo lịch tháng ${m}/${y} từ tháng trước và sinh sẵn các buổi trực`);
 }
 const opts=(arr,v,lab=x=>x)=>arr.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(lab(x))}</option>`).join('');
-const sessRow=l=>`<div class="sess"><select class="f s1" aria-label="Thứ">${opts(THU,l.thu)}</select><input class="f s2" type="time" value="${l.bd}" aria-label="Bắt đầu"> – <input class="f s3" type="time" value="${l.kt}" aria-label="Kết thúc"><button class="btn sm s4" type="button" aria-label="Xóa buổi">✕</button></div>`;
+const sessRow=l=>`<div class="sess"><select class="f s1" aria-label="Thứ">${opts(THU,l.thu)}</select>${timeIn("",l.bd,`class="f s2" aria-label="Bắt đầu"`)} – ${timeIn("",l.kt,`class="f s3" aria-label="Kết thúc"`)}<button class="btn sm s4" type="button" aria-label="Xóa buổi">✕</button></div>`;
 function bindSess(){$$('#m_sess .s4').forEach(b=>b.onclick=()=>b.parentElement.remove())}
 function clsModal(id){
   if(isCmLead()&&(!cmManage('lichtruc')||(id&&!cmClass(clsById(id)))))return;
@@ -1139,7 +1182,7 @@ function addSessModal(cid){
   openMd(`<h3>Thêm buổi – ${esc(clsTitle(c))}</h3><div class="fm">
    <label>Ngày học<input class="f" type="date" id="a_d" value="${iso(addD(NOW,1))}"></label>
    <label>Trợ giảng phụ trách<select class="f" id="a_ta"><option value="">—</option>${taOpts('truc',c.ta[0])}</select></label>
-   <label>Giờ bắt đầu<input class="f" type="time" id="a_bd" value="${l.bd}"></label><label>Giờ kết thúc<input class="f" type="time" id="a_kt" value="${l.kt}"></label>
+   <label>Giờ bắt đầu${timeIn("a_bd",l.bd,`class="f"`)}</label><label>Giờ kết thúc${timeIn("a_kt",l.kt,`class="f"`)}</label>
    <label class="full">Ghi chú<input class="f" id="a_n" placeholder="VD: Học bù buổi nghỉ ngày 20/11"></label></div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Thêm buổi</button></div>`);
   $('#x').onclick=closeMd;
@@ -1173,12 +1216,12 @@ let waiveLatePenalties=()=>{};
 function giaHanModal(it,back){
   if(!isAdmin()||!hanGoc(it))return;
   const current=hanGiaHan(it);
-  const localTime=h=>iso(h)+'T'+ft(h);
   const base=new Date(Math.max(+NOW,+hanOf(it)));
+  const defaultDeadline=current||addD(base,1);
   openMd(`<h3>⏱ Gia hạn công việc</h3><p>${esc(titleOf(it))}</p>
     <p class="muted">Hạn gốc ${hanText(hanGoc(it))} ${giaHanLabel(it)}</p>
     <form id="gh-form">
-      <label class="fld">Hạn mới<input class="f" id="gh-time" type="datetime-local" value="${localTime(current||addD(base,1))}" required></label>
+      <div class="fm"><label class="fld">Ngày hết hạn<input class="f" id="gh-date" type="date" value="${iso(defaultDeadline)}" required></label><label class="fld">Giờ hết hạn${timeIn("gh-time",ft(defaultDeadline),'class="f" required')}</label></div>
       <div class="row" style="margin:8px 0">${[1,2,3,7].map(d=>`<button class="btn sm" type="button" data-gh-days="${d}">+${d===7?'1 tuần':d+' ngày'}</button>`).join('')}</div>
       <label class="fld">Lý do (tuỳ chọn)<textarea class="f" id="gh-reason" rows="2">${esc(it.giaHan?.lyDo||'')}</textarea></label>
       <p id="gh-error" role="alert" style="color:var(--bad)"></p>
@@ -1186,12 +1229,12 @@ function giaHanModal(it,back){
       ${current?'<button type="button" class="btn danger" id="gh-remove">Huỷ gia hạn</button>':''}
       <button class="btn pri" type="submit">Lưu gia hạn</button></div>
     </form>`);
-  const input=$('#gh-time');
+  const input=$('#gh-time'),dateInput=$('#gh-date');
   const finish=message=>{
     syncReportLate(it);
     schedulePersistSafe();back();toast(message);
   };
-  $$('#gh-form [data-gh-days]').forEach(b=>b.onclick=()=>{input.value=localTime(addD(base,+b.dataset.ghDays))});
+  $$('#gh-form [data-gh-days]').forEach(b=>b.onclick=()=>{const h=addD(base,+b.dataset.ghDays);dateInput.value=iso(h);input.value=ft(h);input.removeAttribute('aria-invalid')});
   $('#gh-back').onclick=back;
   if(current)$('#gh-remove').onclick=()=>{
     if(!isAdmin())return;
@@ -1201,7 +1244,7 @@ function giaHanModal(it,back){
   $('#gh-form').onsubmit=e=>{
     e.preventDefault();
     if(!isAdmin())return;
-    const h=new Date(input.value);
+    const h=new Date(dateInput.value+'T'+input.value);
     if(!Number.isFinite(+h)||h<=NOW||h<=hanGoc(it)){
       $('#gh-error').textContent='Hạn mới phải sau thời điểm hiện tại và hạn gốc.';
       input.focus();
@@ -1219,6 +1262,7 @@ const undoReportOwner=it=>trucReportOwner(it)||isAdmin()||isTop();
 const undoableReport=it=>!!it.submitted&&!it.duyet&&(it.type==='truc'
   ?['Hoàn thành','Nộp muộn'].includes(it.state):it.state==='Chờ duyệt');
 const reportRecipient=it=>it.type==='truc'?gvOf(it):it.giao;
+const reportKeyOf=it=>JSON.stringify([it.type,it.id]);
 const reportNotice=(it,late)=>it.type==='truc'
   ?`${it.lam} đã nộp nhận xét ${titleOf(it)}${late?' (nộp muộn)':''}.`
   :`${it.lam} đã nộp báo cáo: ${titleOf(it)} – chờ bạn duyệt.`;
@@ -1243,7 +1287,7 @@ function bindActions(it,collect,{zaloText}={}){
     save();it.ql=qualoa(it);it.beforeSubmitted=it.state==='Đang làm'?'Đang làm':null;
     it.submitted=new Date(NOW);it.late=hanOf(it)<NOW;
     it.state=it.type==='truc'?(it.late?'Nộp muộn':'Hoàn thành'):'Chờ duyệt';
-    notify(reportRecipient(it),reportNotice(it,it.late),it,{demoInbox:true,reportKey:ghKey(it)});
+    notify(reportRecipient(it),reportNotice(it,it.late),it,{demoInbox:true,reportKey:reportKeyOf(it)});
     closeMd();rerender();
     if(it.type==='truc')toast(it.late?'Đã nộp – tính nộp muộn':'Đã nộp – buổi trực lớp hoàn thành');
     else toast(it.ql?`Đã nộp – web đánh dấu: ${it.ql}`:`Đã nộp – chờ duyệt (${short(it.lam)})`);
@@ -1253,7 +1297,7 @@ function bindActions(it,collect,{zaloText}={}){
     if(!beforeReportDeadline(hanOf(it))){toast('Đã quá hạn – không hoàn tác được');return}
     if(!undoableReport(it))return;
     const from=it.state,to=reportRecipient(it),notices=[reportNotice(it,false),reportNotice(it,true)];
-    const key=ghKey(it);
+    const key=reportKeyOf(it);
     S.notif=S.notif.filter(n=>n.id!==it.id||(n.reportKey?n.reportKey!==key:n.to!==to||!notices.includes(n.text)));
     delete it.submitted;delete it.late;delete it.ql;
     it.state=it.beforeSubmitted??null;delete it.beforeSubmitted;
@@ -1262,7 +1306,7 @@ function bindActions(it,collect,{zaloText}={}){
     notify(to,`${ME()} đã hoàn tác nộp ${titleOf(it)} để sửa`,it,{demoInbox:true});
     schedulePersistSafe();closeMd();rerender();toast('Đã hoàn tác nộp');
   };
-  if($('#dy'))$('#dy').onclick=()=>{collect&&isMgr()&&collect();it.state=it.late?'Nộp muộn':'Đã duyệt';it.duyet=ME();if(it.type==='soande')S.deDone[`${it.row}|${it.bo}`]=true;notify(it.lam,`${short(ME())} đã duyệt: ${titleOf(it)}.`,it);closeMd();rerender();toast(it.type==='truc'?'Đã duyệt – có thể sao chép gửi Zalo':'Đã duyệt báo cáo')};
+  if($('#dy'))$('#dy').onclick=()=>{collect&&isMgr()&&collect();it.state=reportLateOf(it)?'Nộp muộn':'Đã duyệt';it.duyet=ME();if(it.type==='soande')S.deDone[`${it.row}|${it.bo}`]=true;notify(it.lam,`${short(ME())} đã duyệt: ${titleOf(it)}.`,it);closeMd();rerender();toast(it.type==='truc'?'Đã duyệt – có thể sao chép gửi Zalo':'Đã duyệt báo cáo')};
   if($('#tl'))$('#tl').onclick=()=>{const g=$('#gy').value.trim();if(!g){$('#gy').focus();$('#gy').style.borderColor='var(--bad)';$('#gy').placeholder='Nhập góp ý trước khi trả lại';return}it.state='Bị trả lại';it.gopy=g;notify(it.lam,`${short(ME())} trả lại: ${titleOf(it)} – ${g}`,it);closeMd();rerender();toast('Đã trả lại cho '+it.lam)};
   if($('#zl'))$('#zl').onclick=()=>{const t=zaloText();(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>toast('Đã sao chép – dán vào nhóm Zalo phụ huynh'),()=>{$('#md').insertAdjacentHTML('beforeend','<textarea class="f" rows="6" readonly>'+esc(t)+'</textarea><div class="muted">Trình duyệt chặn sao chép tự động – bôi đen đoạn trên để copy.</div>')})};
 }
@@ -1293,7 +1337,7 @@ function trucModal(s){
    <div class="fm">
     ${ltBox(s)}
     ${ltPlan(c.ten)?'':`<label class="fld full"><span><span class="num">1</span>Nội dung buổi học</span><textarea class="f" id="t_nd" rows="2" ${ro} placeholder="VD: Chương Sóng – phương trình sóng, độ lệch pha">${esc(s.noidung||'')}</textarea></label>`}
-    <div class="fld full"><span><span class="num">2</span>Ngày học, giờ học</span><div class="row truc-time"><input class="f" type="date" id="t_d" value="${iso(s.date)}" ${mro} style="width:170px"><input class="f" type="time" id="t_bd" value="${s.bd}" ${mro} style="width:130px"><span>–</span><input class="f" type="time" id="t_kt" value="${s.kt}" ${mro} style="width:130px"></div></div>
+    <div class="fld full"><span><span class="num">2</span>Ngày học, giờ học</span><div class="row truc-time"><input class="f" type="date" id="t_d" value="${iso(s.date)}" ${mro} style="width:170px">${timeIn("t_bd",s.bd,`class="f" ${mro} style="width:130px"`)}<span>–</span>${timeIn("t_kt",s.kt,`class="f" ${mro} style="width:130px"`)}</div></div>
     <label class="fld full"><span><span class="num">3</span>Trợ giảng phụ trách</span><select class="f" id="t_ta" ${mgr?'':'disabled'} style="max-width:340px"><option value="">— Chưa có —</option>${taOpts('truc',s.lam)}</select></label>
     <div class="fld full"><span><span class="num">4</span>Mô tả công việc</span><div class="box">${esc(MOTA_TRUC)}</div></div>
     <label class="fld"><span><span class="num">5</span>Sĩ số (có mặt / tổng)</span><input class="f" id="t_ss" value="${esc(s.siso||soSiso(c,s)||'')}" ${ro} placeholder="VD: 20/${c.siso||25}">${!s.siso&&soSiso(c,s)?'<span class="muted" style="font-weight:400;font-size:12px">Tự lấy từ điểm danh trong sổ theo dõi</span>':''}</label>
@@ -1500,7 +1544,7 @@ function kemModal(k){
     <div class="fld full"><span>Nguồn tạo ca</span>${nguonSeg('k_ng',k.nguon||'',!giver)}</div>
     <div class="fld full"><span>Mục tiêu${giver?' <span style="color:var(--bad)">*</span>':''}</span>${mucSeg('k_mt',k.muc||'',!giver)}</div>
     <div class="fld full"><span>Hình thức kèm</span>${hinhSeg('k_hinh',kemHinh(k),!giver)}${nhom?'<span style="font-weight:400">Kèm nhóm online: báo cáo tháng tính tối đa 15 học sinh/ca</span>':''}</div>
-    <div class="fld full"><span>Ngày giờ kèm</span><div class="row k-wrap" style="gap:6px"><input class="f" type="date" id="k_d" value="${k.date?iso(k.date):''}" ${gro} style="width:170px"><input class="f" type="time" id="k_bd" value="${k.bd}" ${gro} style="width:130px"><span>–</span><input class="f" type="time" id="k_kt" value="${k.kt}" ${gro} style="width:130px"></div></div>
+    <div class="fld full"><span>Ngày giờ kèm</span><div class="row k-wrap" style="gap:6px"><input class="f" type="date" id="k_d" value="${k.date?iso(k.date):''}" ${gro} style="width:170px">${timeIn("k_bd",k.bd,`class="f" ${gro} style="width:130px"`)}<span>–</span>${timeIn("k_kt",k.kt,`class="f" ${gro} style="width:130px"`)}</div></div>
     <label class="fld full">Nội dung kèm<textarea class="f" id="k_nd" rows="2" ${ro} placeholder="VD: Ôn phương trình sóng – 3 dạng bài">${esc(k.noidung)}</textarea></label>
     <label class="fld full"><span><span class="num">1</span>Vấn đề trước khi kèm</span><textarea class="f" id="k_v1" rows="2" ${ro} placeholder="Học sinh đang vướng gì, vì sao cần kèm">${esc(k.vdTruoc||'')}</textarea></label>
     <label class="fld full"><span><span class="num">2</span>Nội dung đã xử lý</span><textarea class="f" id="k_v2" rows="2" ${ro} placeholder="Đã giảng lại, chữa bài, cho làm bài kiểm tra…">${esc(k.daXuLy||'')}</textarea></label>
@@ -1546,7 +1590,7 @@ function kemModal(k){
     else{draft.splice(i,1);if(kh)k.hs.splice(k.hs.indexOf(kh),1);notify(k.reqLog.at(-1).by,`${short(ME())} không duyệt thêm ${h.ten} vào ${titleOf(k)}${ly?': '+ly:''}.`,k)}
     redraw();toast(ok?'Đã duyệt thêm học sinh':'Đã từ chối')});
   if($('#toSeries'))$('#toSeries').onclick=()=>seriesModal(k);
-  const saveGiver=()=>{k.hs=draft.filter(h=>h.ten||h.lop);const d=$('#k_d').value;if(d){k.date=new Date(d+'T00:00');k.han=at(k.date,'23:59')}k.bd=$('#k_bd').value;k.kt=$('#k_kt').value;k.hinh=segVal('k_hinh')||k.hinh;k.nguon=segVal('k_ng')||k.nguon;k.muc=segVal('k_mt')||k.muc;if(!nhom)k.ten=kemTitle(k)};
+  const saveGiver=()=>{k.hs=draft.filter(h=>h.ten||h.lop);const d=$('#k_d').value;k.bd=$('#k_bd').value;k.kt=$('#k_kt').value;if(d){k.date=new Date(d+'T00:00');k.han=hanTheoCa(k.date,k.bd,k.kt)}k.hinh=segVal('k_hinh')||k.hinh;k.nguon=segVal('k_ng')||k.nguon;k.muc=segVal('k_mt')||k.muc;if(!nhom)k.ten=kemTitle(k)};
   const saveWork=()=>{
     k.hs=onl?draft.filter(h=>h.ten||h.lop):nhom||k.hs.length!==draft.length?draft:k.hs.map((h,i)=>({...h,co:draft[i].co}));
     k.hs.forEach((h,i)=>{const source=onl?h:draft[i];setVo(h,voUrls(source),voFiles(source))});
@@ -1625,14 +1669,14 @@ function newKem(type,pre){
    ${!nhom?`<div class="fld full" id="n_buW" style="display:none"><div id="n_bu"></div></div>`:''}
    <label>Trợ giảng thực hiện<select class="f" id="n_lam">${taOpts(n=>anyKem(n,type))}</select></label>
    <label>Ngày kèm<input class="f" id="n_d" type="date" value="${iso(addD(NOW,1))}"></label>
-   <label>Giờ bắt đầu<input class="f" id="n_bd" type="time" value="18:00"></label><label>Giờ kết thúc<input class="f" id="n_kt" type="time" value="19:30"></label>
+   <label>Giờ bắt đầu${timeIn("n_bd","18:00",`class="f"`)}</label><label>Giờ kết thúc${timeIn("n_kt","19:30",`class="f"`)}</label>
    <div class="fld full">Hình thức${hinhSeg('n_hinh','Offline',false)}</div>
    <div class="fld full"><span>Nguồn tạo ca <span style="color:var(--bad)">*</span> <span style="font-weight:400">bắt buộc chọn</span></span>${nguonSeg('n_ng','',false)}</div>
    <div class="fld full"><span>Mục tiêu <span style="color:var(--bad)">*</span> <span style="font-weight:400">bắt buộc chọn 1</span></span>${mucSeg('n_mt','',false)}</div>
    <label class="fld full">Nội dung kèm <span>(không bắt buộc)</span><textarea class="f" id="n_nd" rows="2" placeholder="VD: Ôn phương trình sóng – 3 dạng bài; chữa đề KT 15p"></textarea></label>
    ${nhom?`<label class="full row" style="flex-direction:row;gap:8px;align-items:center"><span class="sw"><input type="checkbox" id="n_fix"><span></span></span>Lặp lại theo lịch cố định hằng tuần</label>
    <label id="n_denW" style="display:none">Áp dụng đến ngày<input class="f" id="n_den" type="date" value="2026-12-31"></label>`:''}
-   <div class="full muted" style="font-weight:400;font-size:12.5px">Hạn nộp báo cáo: 23:59 ngày kèm. Trợ giảng thấy việc ngay trên điện thoại.</div></div>
+   <div class="full muted" style="font-weight:400;font-size:12.5px"><span id="n_due"></span>. Trợ giảng thấy việc ngay trên điện thoại.</div></div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Giao việc</button></div>`);
   const box=$('#md .hs-box');
   const drawBu=()=>{const b=$('#n_bu');if(!b)return;const html=buHTML(draft,null,true,(h,i)=>(h.bu||[]).includes(i));$('#n_buW').style.display=html?'flex':'none';b.innerHTML=html;
@@ -1641,7 +1685,13 @@ function newKem(type,pre){
   if(suggested.length)$('#n_nd').value='Học bù buổi nghỉ: '+suggested.join('; ');
   const upT=()=>{drawBu();if(nhom)return;$('#n_title').textContent=kemTitle({type:'kemhs',hs:draft,date:$('#n_d').value?new Date($('#n_d').value+'T00:00'):null,bd:$('#n_bd').value,ten:'Điền học sinh và ngày giờ bên dưới'})};
   const redraw=hsEditor(box,draft,{names:true,pick:true,attend:false,vo:false,work:false,max:nhom?0:2,onChange:upT});
-  ['#n_d','#n_bd'].forEach(id=>$(id).oninput=upT);drawBu();
+  const updateDue=()=>{
+    const d=$('#n_d').value,bd=$('#n_bd').value,kt=$('#n_kt').value;
+    $('#n_due').textContent=d&&(!bd||TIME_24.test(bd))&&(!kt||TIME_24.test(kt))
+      ?'Hạn nộp: '+hanText(hanTheoCa(new Date(d+'T00:00'),bd,kt)):'';
+  };
+  ['#n_d','#n_bd','#n_kt'].forEach(id=>$(id).oninput=()=>{if(id!=='#n_kt')upT();updateDue()});
+  drawBu();updateDue();
   bindZoom(box,draft,redraw,null);if(nhom){const hd=()=>{$('#n_hd').innerHTML=segVal('n_hinh')==='Online'?'💻 Trợ giảng tải ảnh Zoom để AI tự điền.':'🏫 Trợ giảng nhập tên lớp và tên học sinh kèm ảnh minh chứng.'};hd();$$('#n_hinh input').forEach(x=>x.addEventListener('change',hd))}
   $('#x').onclick=closeMd;
   if(nhom)$('#n_fix').onchange=e=>$('#n_denW').style.display=e.target.checked?'flex':'none';
@@ -1665,7 +1715,7 @@ function newKem(type,pre){
       if($('#v-kem-nhom'))rerender();else render();
       toast(`Đã tạo lịch cố định ${thuOf(d)} ${bd} – sinh ${jobs.length} buổi`);return
     }
-    const k={id:nid('kn'),type,ten:nhom?`${ten} (${fd(d)})`:'',lam,giao:ME(),date:d,bd,kt,han:at(d,'23:59'),hs,noidung,vdTruoc:'',daXuLy:'',tonTai:'',state:null,hinh,nguon,muc,parsed:true};if(!nhom)k.ten=kemTitle(k);
+    const k={id:nid('kn'),type,ten:nhom?`${ten} (${fd(d)})`:'',lam,giao:ME(),date:d,bd,kt,han:hanTheoCa(d,bd,kt),hs,noidung,vdTruoc:'',daXuLy:'',tonTai:'',state:null,hinh,nguon,muc,parsed:true};if(!nhom)k.ten=kemTitle(k);
     S.kem.unshift(k);
     if(!nhom){const bl=[];draft.forEach(h=>{if(!h.ten||!(h.bu||[]).length)return;const B=buItems(h,null);if(!B)return;h.bu.forEach(i=>{const x=B.L.find(y=>y.i===i);if(!x)return;buLink(B,i,k.id,true);bl.push(`${fd(x.d||NOW)} – ${baiName(x.bai)}`)})});if(bl.length&&!k.noidung)k.noidung='Học bù buổi nghỉ: '+bl.join('; ')}
     notify(lam,`Bạn được giao ${TYPE_NAME[type].toLowerCase()}: ${kemTitle(k)}.`,k);closeMd();rerender();toast('Đã giao việc cho '+lam)};
@@ -1716,7 +1766,7 @@ function buoiModal(b){
    <div class="row muted" style="font-size:12.5px"><span class="chip">Gia sư</span>Trợ giảng buổi này: <b>${esc(b.lam||'chưa có')}</b>${mgr&&!done(st(b))?' <button class="lnk" id="g_cta">✎ đổi</button>':''} · Giao bởi: ${esc(p.giao)}</div>
    ${gopyBox(b)}
    <div class="fm">
-    <div class="fld full"><span><span class="num">1</span>Ngày dạy, giờ dạy</span><div class="row" style="gap:6px"><input class="f" type="date" id="g_d" value="${iso(b.date)}" ${w||mgr?'':'readonly'} style="width:150px"><input class="f" type="time" id="g_bd" value="${b.bd}" ${w||mgr?'':'readonly'} style="width:130px">–<input class="f" type="time" id="g_kt" value="${b.kt}" ${w||mgr?'':'readonly'} style="width:130px"></div></div>
+    <div class="fld full"><span><span class="num">1</span>Ngày dạy, giờ dạy</span><div class="row" style="gap:6px"><input class="f" type="date" id="g_d" value="${iso(b.date)}" ${w||mgr?'':'readonly'} style="width:150px">${timeIn("g_bd",b.bd,`class="f" ${w||mgr?'':'readonly'} style="width:130px"`)}–${timeIn("g_kt",b.kt,`class="f" ${w||mgr?'':'readonly'} style="width:130px"`)}</div></div>
     <label class="fld full"><span><span class="num">2</span>Nội dung dạy</span><textarea class="f" id="g_nd" rows="2" ${ro} placeholder="Nội dung đã dạy trong buổi">${esc(b.noidung)}</textarea></label>
     <label class="fld"><span><span class="num">3</span>BTVN buổi trước – hoàn thành (%)</span><input class="f" id="g_bt" type="number" min="0" max="100" step="5" value="${esc(b.btvnTruoc)}" ${ro} placeholder="${i?'VD: 80':'Buổi đầu – bỏ trống'}">${prev&&prev.btvnNay?`<span style="font-weight:400">Đã giao buổi trước: ${esc(prev.btvnNay)}</span>`:''}</label>
     <label class="fld"><span><span class="num">5</span>Điểm kiểm tra sau buổi kèm (thang 10)</span><input class="f" id="g_kt2" type="number" min="0" max="10" step=".25" value="${esc(b.diem)}" ${ro} placeholder="VD: 7,5"></label>
@@ -1726,7 +1776,7 @@ function buoiModal(b){
    ${canDel(b)?`<div class="row">${delBtn(b)}</div>`:''}
    ${actions(b)}`);
   bindDel(b);
-  bindActions(b,()=>{if(!(w||mgr))return;const d=$('#g_d').value;b.bd=$('#g_bd').value;b.kt=$('#g_kt').value;if(d){b.date=at(new Date(d+'T00:00'),b.bd);b.han=at(b.date,'23:59')}
+  bindActions(b,()=>{if(!(w||mgr))return;const d=$('#g_d').value;b.bd=$('#g_bd').value;b.kt=$('#g_kt').value;if(d){b.date=at(new Date(d+'T00:00'),b.bd);b.han=hanTheoCa(b.date,b.bd,b.kt)}
     if(w){b.noidung=$('#g_nd').value;b.btvnTruoc=$('#g_bt').value;b.diem=$('#g_kt2').value;b.btvnNay=$('#g_bn').value}});
 }
 function newProj(){
@@ -1734,7 +1784,7 @@ function newProj(){
    <label>Tên học sinh<input class="f" id="p_hs" placeholder="VD: Minh Anh"></label><label>Lớp<input class="f" id="p_lop" placeholder="VD: 12A"></label>
    <label>Trợ giảng phụ trách<select class="f" id="p_lam">${taOpts('giasu',TAs.find(n=>canJob(n,'giasu')))}</select></label><label>Điểm trước gia sư<input class="f" id="p_tr" type="number" step=".25" min="0" max="10" value="5"></label>
    <label>Số buổi<input class="f" id="p_n" type="number" min="1" max="30" value="4"></label><label>Buổi đầu tiên<input class="f" id="p_d" type="date" value="${iso(addD(NOW,2))}"></label>
-   <label>Giờ dạy<input class="f" id="p_bd" type="time" value="18:00"></label><label>Lặp lại<select class="f" id="p_r"><option value="3.5">2 buổi/tuần</option><option value="7">1 buổi/tuần</option></select></label></div>
+   <label>Giờ dạy${timeIn("p_bd","18:00",`class="f"`)}</label><label>Lặp lại<select class="f" id="p_r"><option value="3.5">2 buổi/tuần</option><option value="7">1 buổi/tuần</option></select></label></div>
    <div class="muted" style="font-size:12.5px">Web xếp sẵn ngày các buổi; trợ giảng tự điền lộ trình, có thể thêm hoặc đổi ngày từng buổi.</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tạo dự án</button></div>`);
   $('#x').onclick=closeMd;
@@ -2393,7 +2443,7 @@ function newSoan(rowId,bo=1){
   const fill=()=>{const L=S.lt[$('#s_k').value]||[];$('#s_r').innerHTML=L.map(r=>`<option value="${r.id}" ${r.id===rowId?'selected':''}>${esc(r.bai)} · ${esc(r.loai)}</option>`).join('')};fill();$('#s_k').onchange=()=>{rowId=null;fill()};
   $('#x').onclick=closeMd;
   $('#ok').onclick=()=>{const r=ltRow($('#s_r').value);const h=new Date($('#s_h').value+'T00:00');
-    const t={id:nid('sd'),type:'soande',row:r.id,khoi:r.khoi,bo:+$('#s_b').value,lam:$('#s_l').value,giao:ME(),date:day0(NOW),han:at(h,'23:59'),word:'',pdf:'',qr:false,ck:[],ghichu:'',state:null};
+    const t={id:nid('sd'),type:'soande',row:r.id,khoi:r.khoi,bo:+$('#s_b').value,lam:$('#s_l').value,giao:ME(),date:day0(NOW),han:hanTheoCa(h),word:'',pdf:'',qr:false,ck:[],ghichu:'',state:null};
     S.soan.unshift(t);notify(t.lam,`Bạn được giao soạn đề: ${titleOf(t)} – hạn ${fd(t.han)}.`,t);closeMd();DEV.tab='soan';rerender();toast('Đã giao soạn đề cho '+t.lam)};
 }
 const TIEU_CHUAN=['Làm chuẩn theo đúng Form','Đã check chính tả + đáp án','Có đáp án và QR đáp án TN Maker','Upload đúng thư mục, có cả bản Word và PDF','Đặt tên đúng chuẩn (VL10_in_15P_001_TÊN BÀI…)'];
@@ -2502,7 +2552,7 @@ function cmModal(x){
   if($('#c_a'))$('#c_a').onchange=e=>{const f=e.target.files[0];if(f){toast('Đang tải ảnh lên…');uploadImg(f,'ren-luyen-'+x.lam).then(u=>{x.anh=u;toast('Đã tải ảnh minh chứng')}).catch(()=>toast('Chưa tải được ảnh – thử lại'))}};
   bindActions(x,()=>{if(!w)return;x.row=$('#c_r').value;x.link=$('#c_l').value.trim();x.ghichu=$('#c_g').value;const l=$('input[name=c_loai]:checked');if(l)x.loai=l.value});
 }
-function newCM(type){const me=ME();const x={id:nid('cm'),type,loai:'Lý thuyết',lam:me,giao:'Vũ Lam Sơn',date:new Date(NOW),han:at(NOW,'23:59'),row:'',link:'',ghichu:'',state:null};
+function newCM(type){const me=ME();const x={id:nid('cm'),type,loai:'Lý thuyết',lam:me,giao:'Vũ Lam Sơn',date:new Date(NOW),han:hanTheoCa(NOW),row:'',link:'',ghichu:'',state:null};
   S.cm.unshift(x);cmModal(x);}
 if(!PROD){/* ví dụ */
 (()=>{})();}
@@ -2742,8 +2792,8 @@ function giaoRows(mk,givers){
   const [y,m]=mk.split('-').map(Number);const a=new Date(y,m-1,1),b=new Date(y,m,1);const R={};
   allItems().filter(it=>it.type!=='truc'&&givers.includes(it.giao)&&it.lam&&it.date&&it.date>=a&&it.date<b).forEach(it=>{
     const r=R[it.lam]??={ten:it.lam};const t=r[it.type]??={g:0,d:0,t:0};const s=st(it);t.g++;
-    if(s==='Đã duyệt'||s==='Hoàn thành'||(s==='Chờ duyệt'&&!it.late))t.d++;
-    else if(s==='Nộp muộn'||s==='Trễ hạn'||s==='Quá hạn'||(s==='Chờ duyệt'&&it.late))t.t++});
+    if(s==='Đã duyệt'||s==='Hoàn thành'||(s==='Chờ duyệt'&&!reportLateOf(it)))t.d++;
+    else if(s==='Nộp muộn'||s==='Trễ hạn'||s==='Quá hạn'||(s==='Chờ duyệt'&&reportLateOf(it)))t.t++});
   return Object.values(R).sort((a,b)=>a.ten.localeCompare(b.ten,'vi'));
 }
 function giaoView(el,ns){
@@ -3009,7 +3059,7 @@ function freeModal(s,who,pre){
    <div class="fld full">Kiểu<div class="seg rad" role="radiogroup" id="fr_k"><label><input type="radio" name="fr_k" value="1" ${s.lap?'checked':''}><span>Lặp lại hằng tuần</span></label><label><input type="radio" name="fr_k" value="0" ${s.lap?'':'checked'}><span>Một ngày</span></label></div></div>
    <label id="fr_tW">Thứ<select class="f" id="fr_t">${opts(THU,s.thu,t=>THU_FULL[t])}</select></label>
    <label id="fr_dW">Ngày<input class="f" type="date" id="fr_d" value="${iso(s.d||NOW)}"></label>
-   <label>Từ giờ<input class="f" type="time" id="fr_bd" value="${s.bd}" step="300"></label><label>Đến giờ<input class="f" type="time" id="fr_kt" value="${s.kt}" step="300"></label>
+   <label>Từ giờ${timeIn("fr_bd",s.bd,`class="f"`)}</label><label>Đến giờ${timeIn("fr_kt",s.kt,`class="f"`)}</label>
    <div class="full row" style="gap:6px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">Chọn nhanh:</span>${FR_QUICK.map(([t,a,b])=>`<button type="button" class="btn sm" data-frq="${a}|${b}">${t}</button>`).join('')}</div>
    <div class="full muted" style="font-size:12.5px;font-weight:400">Khung rảnh tự xếp vào buổi Sáng (trước 12:00), Chiều (12:00–18:00), Tối (từ 18:00). Khung đã có việc được giao thì không sửa, xóa được.</div></div>
    <div class="row" style="justify-content:space-between">${!isNew?'<button class="btn danger" id="fr_del">🗑 Xóa</button>':'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Lưu</button></div></div>`);
@@ -3483,7 +3533,7 @@ const gvDoneS=s=>!!s.gvr?.at;
 const canGVr=(s,me=ME())=>gvLa(gvOf(s),me)||isTop(me);
 const _stBase=st;
 st=function(it){if(!gvApplies(it))return _stBase(it);
-  if(gvDoneS(it)&&taDoneS(it))return (_stBase(it)==='Nộp muộn'||it.gvr.late)?'Nộp muộn':'Hoàn thành';
+  if(gvDoneS(it)&&taDoneS(it))return (_stBase(it)==='Nộp muộn'||gvReportLateOf(it))?'Nộp muộn':'Hoàn thành';
   if(taDoneS(it))return 'Chờ GV';
   const x=_stBase(it);if(!dangGiaHan(it)&&gvDoneS(it)&&(x==='Đang làm'||x==='Chưa đến'))return 'Chờ TA';return x};
 KIND['Chờ GV']='wait';KIND['Chờ TA']='wait';
@@ -3510,7 +3560,7 @@ function soInfo(c){const so=S.so[c.ten];if(!so)return null;
 const nmL=L=>L.length?L.map(x=>esc(fullHS(x.st||x))).join(', '):'';
 
 function gvSection(s){const ed=canGVr(s),r=s.gvr||{},cur=r.ta||s.lam;
-  return `<div class="gvbox" id="gvBox">${isUqFor(gvOf(s))?`<div class="muted" style="font-size:12.5px;margin-bottom:4px">✍️ Bạn được ${esc(gvOf(s))} ủy quyền báo cáo đứng lớp hộ.</div>`:''}<h4>👩‍🏫 Báo cáo đứng lớp – giáo viên ${esc((gvOf(s)||''))} ${r.at?`<span class="pill s-ok">Đã nộp ${fd(r.at)}${r.late?' · muộn':''}${r.by&&r.by!==gvOf(s)?' · '+esc(short(r.by))+' báo cáo hộ':''}</span>`:`<span class="pill s-${NOW>hanGvOf(s)?'bad':'wait'}">${NOW>hanGvOf(s)?'Quá hạn – chưa nộp':'Chưa nộp'}</span>`}</h4>
+  return `<div class="gvbox" id="gvBox">${isUqFor(gvOf(s))?`<div class="muted" style="font-size:12.5px;margin-bottom:4px">✍️ Bạn được ${esc(gvOf(s))} ủy quyền báo cáo đứng lớp hộ.</div>`:''}<h4>👩‍🏫 Báo cáo đứng lớp – giáo viên ${esc((gvOf(s)||''))} ${r.at?`<span class="pill s-ok">Đã nộp ${fd(r.at)}${gvReportLateOf(s)?' · muộn':''}${r.by&&r.by!==gvOf(s)?' · '+esc(short(r.by))+' báo cáo hộ':''}</span>`:`<span class="pill s-${NOW>hanGvOf(s)?'bad':'wait'}">${NOW>hanGvOf(s)?'Quá hạn – chưa nộp':'Chưa nộp'}</span>`}</h4>
    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap"><label class="fld" style="flex:1;min-width:240px"><span>Trợ giảng trực buổi này</span><select class="f" id="gv_ta" ${ed?'':'disabled'}>${opts(TAs,cur)}</select></label>
     <label class="gvck"><input type="checkbox" id="gv_dg" ${r.dg!==false?'checked':''} ${ed?'':'disabled'}> Đúng giờ</label></div>
    <div id="gv_w" style="font-size:12.5px;margin-top:4px"></div>
@@ -3572,7 +3622,7 @@ function bindGv(s){const box=$('#gvBox');if(!box)return;const assigned=s.lamGoc|
     delete s.gvr.at;delete s.gvr.late;
     schedulePersistSafe();closeMd();rerender();toast('Đã hoàn tác nộp');
   };
-  $('#gv_ok').onclick=()=>{if(!canGVr(s))return;const ta=$('#gv_ta').value,dg=$('#gv_dg').checked,gy=$('#gv_gy').value.trim();const old=s.gvr||{};const first=!old.at;const at0=first?new Date(NOW):old.at;const late=first?NOW>hanGvOf(s):!!old.late;
+  $('#gv_ok').onclick=()=>{if(!canGVr(s))return;const ta=$('#gv_ta').value,dg=$('#gv_dg').checked,gy=$('#gv_gy').value.trim();const old=s.gvr||{};const first=!old.at;const at0=first?new Date(NOW):old.at;const late=first?NOW>hanGvOf(s):!!gvReportLateOf(s);
     s.gvr={ta,dg,gy,bc:area.value,at:at0,late,by:ME()};
     if(ta&&assigned&&ta!==assigned){s.lamGoc=assigned;s.lam=ta;addVp({who:assigned,type:VP_TA,sess:s.id,note:`${titleOf(s)} – ${short(ta)} trực thay`})}
     else if(s.lamGoc&&ta===s.lamGoc){s.lam=s.lamGoc;delete s.lamGoc;rmVp(s.id,VP_TA)}
@@ -3646,12 +3696,12 @@ const _vTruc=VIEWS['truc-lop'];VIEWS['truc-lop']=el=>{_vTruc(el);if(gvView()){co
 function gsTaModal(b,isNew){const p=S.projects.find(x=>x.id===b.pid);
   openMd(`<h3>${isNew?'Buổi mới':'Đổi trợ giảng'} – ${esc(p.hs)} ${esc(p.lop)} · ${fd(b.date)} ${b.bd}</h3><div class="fm">
    <label class="full">Trợ giảng dạy buổi này<select class="f" id="gs_ta"><option value="">— Chọn —</option>${taOpts('giasu',b.lam)}</select></label>
-   <label>Ngày<input class="f" type="date" id="gs_d" value="${iso(b.date)}"></label><label>Giờ<div class="row" style="gap:6px;flex-wrap:nowrap"><input class="f" type="time" id="gs_bd" value="${b.bd}"><input class="f" type="time" id="gs_kt" value="${b.kt}"></div></label></div>
+   <label>Ngày<input class="f" type="date" id="gs_d" value="${iso(b.date)}"></label><label>Giờ<div class="row" style="gap:6px;flex-wrap:nowrap">${timeIn("gs_bd",b.bd,`class="f"`)}${timeIn("gs_kt",b.kt,`class="f"`)}</div></label></div>
    <div class="muted" style="font-size:12.5px">Buổi hiện trong việc của trợ giảng được chọn, báo cáo buổi và công tính cho người dạy buổi đó.</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">${isNew?'Để mặc định':'Hủy'}</button><button class="btn pri" id="ok">Lưu</button></div>`);
   freeGuard({sel:'#gs_ta',d:'#gs_d',bd:'#gs_bd',kt:'#gs_kt',ok:'#ok'});
   $('#x').onclick=()=>{closeMd();if(isNew){rerender();toast('Đã thêm buổi '+fd(b.date))}};
-  $('#ok').onclick=()=>{const ta=$('#gs_ta').value;if(!ta){toast('Chọn trợ giảng');return}{const e=ta!==b.lam&&scopeErr(ta,'giasu');if(e){toast(e);return}}const old=b.lam;b.lam=ta;const d=new Date($('#gs_d').value+'T00:00');b.bd=$('#gs_bd').value;b.kt=$('#gs_kt').value;b.date=at(d,b.bd);if(b.han)b.han=at(d,'23:59');
+  $('#ok').onclick=()=>{const ta=$('#gs_ta').value;if(!ta){toast('Chọn trợ giảng');return}{const e=ta!==b.lam&&scopeErr(ta,'giasu');if(e){toast(e);return}}const old=b.lam;b.lam=ta;const d=new Date($('#gs_d').value+'T00:00');b.bd=$('#gs_bd').value;b.kt=$('#gs_kt').value;b.date=at(d,b.bd);b.han=hanTheoCa(d,b.bd,b.kt);
     if(ta!==old)notify(ta,`Bạn được giao buổi gia sư ${p.hs} – ${p.lop} ngày ${fd(b.date)} ${b.bd}.`,b);closeMd();rerender();toast(isNew?'Đã thêm buổi '+fd(b.date)+' – '+short(ta):'Đã đổi trợ giảng buổi '+fd(b.date)+' → '+short(ta))}}
 const _buoiModal=buoiModal;buoiModal=function(b){_buoiModal(b);const e=$('#g_cta');if(e)e.onclick=()=>gsTaModal(b)};
 
@@ -3659,7 +3709,7 @@ const _buoiModal=buoiModal;buoiModal=function(b){_buoiModal(b);const e=$('#g_cta
 S._lyJust=new Set();
 function todaySess(cls){const [a,b]=range();return sessions().filter(s=>s.date>=a&&s.date<b&&(!cls||cls.includes(s.cls))).sort((x,y)=>x.date-y.date||String(x.bd).localeCompare(String(y.bd)))}
 const tqLab=()=>TQ.mode==='Ngày'?(+day0(TQ.d)===+day0(NOW)?'hôm nay':'ngày '+fd(TQ.d)):TQ.mode==='Tuần'?'tuần này':'tháng này';
-const sessNow=s=>{const a=at(day0(s.date),s.bd),b=at(day0(s.date),s.kt);return NOW>=a&&NOW<=b?'now':NOW<a?'soon':'past'};
+const sessNow=s=>{const a=at(day0(s.date),s.bd),b=caKetThuc(s.date,s.bd,s.kt);return NOW>=a&&NOW<=b?'now':NOW<a?'soon':'past'};
 const lcOpen=t=>{const def=t.includes('|');try{const v=JSON.parse(localStorage.getItem('vlsn-lc2')||'{}');return t in v?v[t]:def}catch(e){return def}};
 const lcSet=(t,o)=>{try{const v=JSON.parse(localStorage.getItem('vlsn-lc2')||'{}');v[t]=o;localStorage.setItem('vlsn-lc2',JSON.stringify(v))}catch(e){}};
 function tqLazyBody(renderers,open,body){
@@ -3723,7 +3773,7 @@ function tqPanel(renderers,grades){const me=ME(),mgr=isMgr(),gv=gvView()||(!mgr&
     out.push(grpBox(n++,'Kèm học sinh / kèm nhóm cần xác nhận','báo cáo trợ giảng đã nộp – bấm để duyệt',itemRows(K,k=>k.nguon?` <span class="chip ng">${NG_ICON[k.nguon]} ${esc(k.nguon)}</span>`:''),K.length));
     if(K2.length)out.push(grpBox(n++,'Kèm tôi giao đang trễ / quá hạn / bị trả lại','nhắc trợ giảng nộp báo cáo',itemRows(K2),K2.length))}
   if(gv||top){const [,rb]=range();const R_=sessions().filter(s=>ids.includes(s.cls)&&gvApplies(s)&&!gvDoneS(s)&&at(day0(s.date),s.bd)<=NOW&&s.date<rb).sort((a,b)=>a.date-b.date);
-    out.push(grpBox(n++,top?'Báo cáo đứng lớp giáo viên chưa nộp':'Báo cáo đứng lớp cần nộp',`hạn 23:59 cùng ngày · nộp muộn phạt ${vnd(VP_AMT[VP_GV])}/lần${top?' · tất cả giáo viên':''}`,itemRows(R_,s=>(top?` <span class="muted" style="font-size:12px">· GV ${esc(short(gvOf(s)||''))}</span>`:'')+pairTag(s)+(NOW>hanOf(s)?' <span class="pill s-bad">quá hạn</span>':'')),R_.length));
+    out.push(grpBox(n++,top?'Báo cáo đứng lớp giáo viên chưa nộp':'Báo cáo đứng lớp cần nộp',`nộp muộn phạt ${vnd(VP_AMT[VP_GV])}/lần${top?' · tất cả giáo viên':''}`,itemRows(R_,s=>(top?` <span class="muted" style="font-size:12px">· GV ${esc(short(gvOf(s)||''))}</span>`:'')+pairTag(s)+` <span class="muted">· Hạn nộp: ${hanText(hanGvOf(s))}</span>`+(NOW>hanGvOf(s)?' <span class="pill s-bad">quá hạn</span>':'')),R_.length));
     const M=STAFF.filter(x=>x.dandat===me&&x.tt!=='Ngưng hoạt động').map(x=>x.ten);if(gvView()||M.length){
     const rows=M.map(t=>{const cm=(S.cm||[]).filter(x=>x.lam===t&&x.bai&&cmState(x)==='Chờ nhận xét').length;const its=allItems().filter(it=>it.lam===t);const bad=its.filter(it=>['Quá hạn','Trễ hạn'].includes(st(it))).length,back=its.filter(it=>st(it)==='Bị trả lại').length,doing=its.filter(it=>st(it)==='Đang làm').length;const v=taVpN(t);
       return `<tr><td><b>${esc(t)}</b></td><td class="n">${cm?`<span class="pill s-wait">${cm} chờ bạn nhận xét</span>`:'—'}</td><td class="n">${doing}</td><td class="n" style="color:${bad?'var(--bad)':''}">${bad}</td><td class="n">${back}</td><td class="n">${v?`<span class="pill s-${v>=3?'bad':'late'}">${v} lần</span>`:'—'}</td><td><button class="btn sm" data-tab2="${esc(t)}">Xem bài chuyên môn</button></td></tr>`}).join('');
@@ -6855,7 +6905,7 @@ function newQuiz(rowId){const r=ltRow(rowId);if(!r)return;
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Giao việc</button></div>`);
   Q$('#x').onclick=closeMd;
   Q$('#ok').onclick=()=>{const lam=Q$('#qz_l').value;if(!lam){toast('Chọn người làm quiz');return}const h=new Date(Q$('#qz_h').value+'T00:00');
-    const t={id:nid('qz'),type:'soande',quiz:true,row:r.id,khoi:r.khoi,bo:'Quiz',lam,giao:meNow(),date:day0(NOW),han:at(h,'23:59'),word:'',pdf:'',qr:false,ck:[],ghichu:'',link:'',state:null};
+    const t={id:nid('qz'),type:'soande',quiz:true,row:r.id,khoi:r.khoi,bo:'Quiz',lam,giao:meNow(),date:day0(NOW),han:hanTheoCa(h),word:'',pdf:'',qr:false,ck:[],ghichu:'',link:'',state:null};
     S.soan.unshift(t);notify(t.lam,`Bạn được giao soạn quiz: ${r.bai} – hạn ${fd(t.han)}.`,t);closeMd();rerender();toast('Đã giao quiz cho '+short(lam))}}
 function quizModal(t){const r=ltRow(t.row)||{bai:'(bài không còn trong lộ trình)',chuong:'',loai:'',khoi:t.khoi};const w=canWrite(t),ro=w?'':'readonly';
   openMd(`<h3>${esc(titleOf(t))}</h3><div class="row muted" style="font-size:12.5px"><span class="chip">Quiz</span>Người làm: <b>${esc(t.lam)}</b> · Giao bởi: ${esc(t.giao)} · Hạn: ${fd(t.han)}</div>
@@ -7759,7 +7809,7 @@ const mgrX=()=>{try{return isMgr()||isTop()||isAdmin()}catch(e){return false}};
 const projOf=b=>b&&b.pid?(S.projects||[]).find(p=>p.id===b.pid):null;
 const LOAI={giasu:'Gia sư',ontap:'Ôn tập'};
 const projectReady=r=>!!(r.pt&&r.d&&r.bd&&r.kt);
-const projectTimeInvalid=r=>!!(r.bd&&r.kt&&r.kt<=r.bd);
+const projectTimeInvalid=r=>!!(r.bd&&r.kt&&r.kt===r.bd);
 const projectPending=p=>p.chuaXep||[];
 const projectWarning=p=>projectPending(p).length?'⚠ Còn '+projectPending(p).length+' buổi chưa xếp':'';
 const projectDone=p=>!!(p.buoi.length&&!projectPending(p).length&&p.buoi.every(b=>done(st(b))));
@@ -7794,7 +7844,7 @@ function newProj2(){
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tạo dự án</button></div>`);
   const tb=D1('#pj_rows');
   const job=(r,lam=r.pt)=>({type:'giasu',lam,date:new Date(r.d+'T00:00'),bd:r.bd,kt:r.kt});
-  const draw=()=>{tb.innerHTML=Dr.rows.map((r,i)=>`<tr data-r="${i}"><td><b>${i+1}</b></td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" placeholder="Nội dung buổi ${i+1}" aria-label="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" aria-label="Người phụ trách buổi ${i+1}">${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" aria-label="Ngày buổi ${i+1}"></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" aria-label="Giờ bắt đầu buổi ${i+1}" style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" aria-label="Giờ kết thúc buổi ${i+1}" style="min-width:0"></div></td><td><button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có buổi – bấm Xếp lịch hoặc Thêm buổi.</td></tr>';
+  const draw=()=>{tb.innerHTML=Dr.rows.map((r,i)=>`<tr data-r="${i}"><td><b>${i+1}</b></td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" placeholder="Nội dung buổi ${i+1}" aria-label="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" aria-label="Người phụ trách buổi ${i+1}">${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" aria-label="Ngày buổi ${i+1}"></td><td><div class="row" style="gap:4px;flex-wrap:nowrap">${timeIn("",r.bd,`class="f pr-bd" aria-label="Giờ bắt đầu buổi ${i+1}" style="min-width:0"`)}–${timeIn("",r.kt,`class="f pr-kt" aria-label="Giờ kết thúc buổi ${i+1}" style="min-width:0"`)}</div></td><td><button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có buổi – bấm Xếp lịch hoặc Thêm buổi.</td></tr>';
     tb.querySelectorAll('tr[data-r]').forEach(tr=>window.freeProjectPicker?.(tr.querySelector('.pr-pt'),lam=>job(Dr.rows[+tr.dataset.r],lam),Dr.rows[+tr.dataset.r].pt));
   };
   tb.addEventListener('input',e=>{const tr=e.target.closest('tr[data-r]');if(!tr)return;const r=Dr.rows[+tr.dataset.r];const c=e.target.classList;if(c.contains('pr-nd'))r.nd=e.target.value;else if(c.contains('pr-d'))r.d=e.target.value;else if(c.contains('pr-bd'))r.bd=e.target.value;else if(c.contains('pr-kt'))r.kt=e.target.value});
@@ -7831,7 +7881,7 @@ function newProj2(){
     if(!ten){toast(gs?'Điền tên học sinh':'Điền tên đợt ôn tập');(gs?D1('#p_hs'):D1('#p_ten')).focus();return}
     if(!lop){toast('Điền lớp');(gs?D1('#p_lop'):D1('#p_lop2')).focus();return}
     if(!Dr.rows.length){toast('Thêm ít nhất 1 buổi vào lộ trình');return}
-    const bt=Dr.rows.findIndex(projectTimeInvalid);if(bt>=0){toast(`Buổi ${bt+1}: giờ kết thúc phải sau giờ bắt đầu`);return}
+    const bt=Dr.rows.findIndex(projectTimeInvalid);if(bt>=0){toast(`Buổi ${bt+1}: giờ kết thúc phải khác giờ bắt đầu`);return}
     let ds=[];if(!gs){const t=D1('#p_dsTxt');ds=t?t.value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const [a,b]=x.split(/\s+[–-]\s+/);return{ten:a,lop:b||lop}}):Dr.hs.filter(h=>h.ten&&h.ten.trim()).map(h=>({ten:h.ten.trim(),lop:(h.lop||lop).trim(),...(h.sid?{sid:h.sid}:{})}));
       if(!ds.length){toast('Thêm học sinh tham gia ôn tập');return}}
     const p={id:nid('p'),v2:true,loai:Dr.loai,hs:ten,lop,lam:Dr.rows.find(projectReady)?.pt||'',giao:ME(),truoc:gs?(D1('#p_tr').value===''?null:+D1('#p_tr').value):null,sau:null,buoi:[],...(gs?{}:{dsHs:ds})};
@@ -7866,17 +7916,17 @@ function otModal(b,p){const i=p.buoi.indexOf(b),w=canWrite(b),mg=mgrX(),ro=w?'':
    <div class="row muted" style="font-size:12.5px"><span class="chip">Ôn tập</span>Người phụ trách: <b>${esc(b.lam||'chưa có')}</b> · Giao bởi: ${esc(p.giao)}</div>
    ${typeof gopyBox==='function'?gopyBox(b):''}
    <div class="fm">
-    <div class="fld full"><span><span class="num">1</span>Ngày giờ</span><div class="row" style="gap:6px"><input class="f" type="date" id="o_d" value="${iso(b.date)}" ${gro} style="width:150px"><input class="f" type="time" id="o_bd" value="${esc(b.bd)}" ${gro} style="width:130px">–<input class="f" type="time" id="o_kt" value="${esc(b.kt)}" ${gro} style="width:130px"></div></div>
+    <div class="fld full"><span><span class="num">1</span>Ngày giờ</span><div class="row" style="gap:6px"><input class="f" type="date" id="o_d" value="${iso(b.date)}" ${gro} style="width:150px">${timeIn("o_bd",b.bd,`class="f" ${gro} style="width:130px"`)}–${timeIn("o_kt",b.kt,`class="f" ${gro} style="width:130px"`)}</div></div>
     <label class="fld full"><span><span class="num">2</span>Nội dung ôn tập</span><textarea class="f" id="o_nd" rows="2" ${gro}>${esc(b.noidung||'')}</textarea></label>
     <div class="fld full"><span><span class="num">3</span>Điểm danh học sinh <span class="muted" style="font-weight:400" id="o_cnt"></span></span><div class="row" style="flex-wrap:wrap;gap:6px 14px">${b.hs.map((h,j)=>`<label class="att" style="font-weight:400"><input type="checkbox" data-oh="${j}" ${h.co?'checked':''} ${w?'':'disabled'}><span>${esc(h.ten)}${h.lop?' <span class="muted">('+esc(h.lop)+')</span>':''}</span></label>`).join('')||'<span class="muted">Chưa có học sinh</span>'}</div></div>
     ${proofGal(b,w)}
     <label class="fld full"><span><span class="num">5</span>Nhận xét buổi ôn tập <span style="color:var(--bad)">*</span></span><textarea class="f" id="o_nx" rows="3" ${ro} placeholder="Tình hình chung, bạn tốt, bạn cần chú ý, dặn dò…">${esc(b.nhanxet||'')}</textarea></label>
-   </div><div class="muted" style="font-size:12.5px">Hạn nộp: 23:59 ngày ôn tập · Quản lý duyệt</div>
+   </div><div class="muted" style="font-size:12.5px">Hạn nộp: ${hanText(hanOf(b))} · Quản lý duyệt</div>
    ${actions(b)}`);
   const cnt=()=>{const e=D1('#o_cnt');if(e)e.textContent=`· có mặt ${b.hs.filter(h=>h.co).length}/${b.hs.length}`};cnt();
   DA('#md [data-oh]').forEach(c=>c.onchange=()=>{b.hs[+c.dataset.oh].co=c.checked;cnt()});
   const nx=D1('#o_nx');if(nx)nx.oninput=e=>{b.nhanxet=e.target.value};
-  bindActions(b,()=>{if(mg){const d=D1('#o_d').value;b.bd=D1('#o_bd').value;b.kt=D1('#o_kt').value;b.noidung=D1('#o_nd').value;if(d){b.date=at(new Date(d+'T00:00'),b.bd);b.han=at(b.date,'23:59')}}if(w)b.nhanxet=D1('#o_nx').value});
+  bindActions(b,()=>{if(mg){const d=D1('#o_d').value;b.bd=D1('#o_bd').value;b.kt=D1('#o_kt').value;b.noidung=D1('#o_nd').value;if(d){b.date=at(new Date(d+'T00:00'),b.bd);b.han=hanTheoCa(b.date,b.bd,b.kt)}}if(w)b.nhanxet=D1('#o_nx').value});
   gate(()=>{if(!b.hs.some(h=>h.co))return 'Điểm danh học sinh có mặt';if(!(b.proofImgs||[]).length)return 'Tải ảnh minh chứng bài kiểm tra';if(!String(D1('#o_nx').value||'').trim())return 'Nhập nhận xét buổi ôn tập';return ''})}
 window.otModal=otModal;
 
@@ -7956,7 +8006,7 @@ function lotrinh2(pid){const p=(S.projects||[]).find(x=>x.id===pid);if(!p)return
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">${mg?'Hủy':'Đóng'}</button>${mg?'<button class="btn pri" id="ok">Lưu lộ trình</button>':''}</div>`);
   const tb=D1('#lt_rows');
   const job=(r,lam=r.pt)=>({type:'giasu',source:r.b,pid:p.id,hinh:r.b?.hinh,lam,date:new Date(r.d+'T00:00'),bd:r.bd,kt:r.kt});
-  const draw=()=>{tb.innerHTML=R.map((r,i)=>{const dis=r.lock?'disabled':'',scheduleDis=r.lock||r.rep?'disabled':'';return `<tr data-r="${i}"${r.lock&&mg?' style="opacity:.65" title="Buổi đã hoàn thành – không sửa"':''}><td><b>${i+1}</b>${!projectReady(r)?'<br><span class="chip">Chưa xếp</span>':''}${r.b&&done(st(r.b))?'<br><span class="chip g" style="font-size:11px">xong</span>':''}</td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" ${dis} placeholder="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" ${scheduleDis}>${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" ${scheduleDis}></td><td><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="f pr-bd" type="time" value="${esc(r.bd)}" ${scheduleDis} style="min-width:0">–<input class="f pr-kt" type="time" value="${esc(r.kt)}" ${scheduleDis} style="min-width:0"></div></td><td>${mg&&!r.lock&&!r.rep?`<button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</td></tr>`}).join('');const n=D1('#lt_n');if(n)n.textContent=`${R.length} buổi`;
+  const draw=()=>{tb.innerHTML=R.map((r,i)=>{const dis=r.lock?'disabled':'',scheduleDis=r.lock||r.rep?'disabled':'';return `<tr data-r="${i}"${r.lock&&mg?' style="opacity:.65" title="Buổi đã hoàn thành – không sửa"':''}><td><b>${i+1}</b>${!projectReady(r)?'<br><span class="chip">Chưa xếp</span>':''}${r.b&&done(st(r.b))?'<br><span class="chip g" style="font-size:11px">xong</span>':''}</td><td><input class="f pr-nd" style="width:100%" value="${esc(r.nd)}" ${dis} placeholder="Nội dung buổi ${i+1}"></td><td><select class="f pr-pt" ${scheduleDis}>${ptOpts(r.pt)}</select></td><td><input class="f pr-d" type="date" value="${esc(r.d)}" ${scheduleDis}></td><td><div class="row" style="gap:4px;flex-wrap:nowrap">${timeIn("",r.bd,`class="f pr-bd" ${scheduleDis} style="min-width:0"`)}–${timeIn("",r.kt,`class="f pr-kt" ${scheduleDis} style="min-width:0"`)}</div></td><td>${mg&&!r.lock&&!r.rep?`<button type="button" class="btn sm pr-x" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</td></tr>`}).join('');const n=D1('#lt_n');if(n)n.textContent=`${R.length} buổi`;
     tb.querySelectorAll('tr[data-r]').forEach(tr=>{const r=R[+tr.dataset.r];window.freeProjectPicker?.(tr.querySelector('.pr-pt'),lam=>job(r,lam),r.b?.lam)});
   };
   draw();
@@ -7968,7 +8018,7 @@ function lotrinh2(pid){const p=(S.projects||[]).find(x=>x.id===pid);if(!p)return
 
   D1('#ok').onclick=()=>{
     const invalid=R.findIndex(r=>!r.lock&&projectTimeInvalid(r));
-    if(invalid>=0){toast(`Buổi ${invalid+1}: giờ kết thúc phải sau giờ bắt đầu`);return}
+    if(invalid>=0){toast(`Buổi ${invalid+1}: giờ kết thúc phải khác giờ bắt đầu`);return}
     const label=`buổi ${LOAI[p.loai||'giasu'].toLowerCase()} ${p.hs} – ${p.lop}`;
     const messages=[],scheduled=[],pending=[];
     const removed=b=>messages.push([b.lam,`Đã bỏ ${label} ngày ${fd(b.date)} khỏi lịch của bạn.`]);
@@ -7985,7 +8035,7 @@ function lotrinh2(pid){const p=(S.projects||[]).find(x=>x.id===pid);if(!p)return
       const oldLam=r.b?.lam, scheduleChanged=r.b&&(iso(b.date)!==r.d||b.bd!==r.bd||b.kt!==r.kt);
       if(oldLam&&oldLam!==r.pt)removed(b);
       if(!r.b&&p.loai==='ontap')b.hs=(p.dsHs||[]).map(h=>({...h,co:false}));
-      Object.assign(b,{pid:p.id,giao:p.giao,lam:r.pt,noidung:r.nd,bd:r.bd,kt:r.kt,date:at(date,r.bd),han:at(date,'23:59')});
+      Object.assign(b,{pid:p.id,giao:p.giao,lam:r.pt,noidung:r.nd,bd:r.bd,kt:r.kt,date:at(date,r.bd),han:hanTheoCa(date,r.bd,r.kt)});
       scheduled.push(b);
       if(oldLam!==r.pt||scheduleChanged)messages.push([r.pt,
         `${oldLam===r.pt?'Đổi lịch':'Bạn được giao'} ${label} ngày ${fd(b.date)} ${r.bd}–${r.kt}.`,b]);
@@ -8042,7 +8092,7 @@ const qlOn=()=>{try{return qlOnlyTQ()}catch(e){return false}};
 const mgr=()=>{try{return isMgr()||isTop()}catch(e){return false}};
 /* buổi học trong ngày & đang trong ca */
 const sessToday=()=>{const t0=+day0(NOW);let L=[];try{classes().forEach(c=>{(typeof clsSess==='function'?clsSess(c):[]).forEach(s=>{if(s&&s.date&&+day0(s.date)===t0)L.push({c,s})})})}catch(e){console.error(e)}return L};
-const stEnd=({s})=>{const d0=day0(s.date);const a=s.bd?at(d0,s.bd):s.date,b=s.kt&&/^\d/.test(s.kt)?at(d0,s.kt):new Date(+a+90*60000);return[a,b]};
+const stEnd=({s})=>{const d0=day0(s.date);const a=s.bd?at(d0,s.bd):s.date,b=s.kt&&/^\d/.test(s.kt)?caKetThuc(d0,s.bd,s.kt):new Date(+a+90*60000);return[a,b]};
 const inCa=x=>{const [a,b]=stEnd(x);return NOW>=a&&NOW<b};
 /* cảnh báo nghỉ từ 3 ca liên tiếp chưa học bù */
 const N_NGHI=3;
@@ -11472,7 +11522,7 @@ try{rerender()}catch(e){}
     }
     const at=new Date(Math.max(readAt(),lastSync));
     const stamp=at.getTime()?new Intl.DateTimeFormat('vi-VN',{
-      weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'
+      weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
     }).formatToParts(at):[];
     const part=type=>stamp.find(p=>p.type===type)?.value;
     const label=stamp.length?`${part('weekday')}, ${part('day')}/${part('month')} ${part('hour')}:${part('minute')}`:'chưa đồng bộ';
@@ -12622,10 +12672,11 @@ function soAttendanceDate(so,i){
   const sameDay=(a,b)=>+day0(a)===+day0(b);
   const workMode=it=>mode(it.cls&&it.type==='truc'?clsById(it.cls)?.hinh:
     it.hinh||S.projects.find(p=>p.id===it.pid)?.hinh);
-  const timed=it=>it.date&&Number.isFinite(+new Date(it.date))&&it.bd&&it.kt&&it.bd<it.kt;
+  const timed=it=>it.date&&Number.isFinite(+new Date(it.date))&&TIME_24.test(it.bd)&&TIME_24.test(it.kt)&&it.bd!==it.kt;
   const isDuty=job=>job.type==='truc'||job.type==='luyende';
   const overlapsJob=(job,it,ignore)=>it!==job.source&&!ignore.has(it)&&
-    it.lam===job.lam&&timed(it)&&sameDay(it.date,job.date)&&ovl(it.bd,it.kt,job.bd,job.kt);
+    it.lam===job.lam&&timed(it)&&ovl(at(it.date,it.bd),caKetThuc(it.date,it.bd,it.kt),
+      at(job.date,job.bd),caKetThuc(job.date,job.bd,job.kt));
   function dutyWarning(job,ignore=new Set(),draft=[]){
     if(!job.lam||!timed(job))return '';
     const conflict=[...allItems(),...draft].find(it=>isDuty(it)&&overlapsJob(job,it,ignore));
@@ -12636,7 +12687,9 @@ function soAttendanceDate(so,i){
   function reason(job,ignore=new Set(),draft=[]){
     if(!job.lam||isDuty(job))return '';
     if(!timed(job))return 'ngoài giờ rảnh';
-    const covered=slotsOn(job.lam,new Date(job.date)).filter(s=>s.bd<=job.bd&&s.kt>=job.kt);
+    const end=caKetThuc(job.date,job.bd,job.kt);
+    const covered=slotsOn(job.lam,new Date(job.date)).filter(s=>s.bd<=job.bd&&TIME_24.test(s.kt)&&
+      caKetThuc(job.date,s.bd,s.kt)>=end);
     if(!covered.length)return 'ngoài giờ rảnh';
     if(workMode(job)==='Offline'&&!covered.some(s=>mode(s.hinh)==='Offline'))return 'chỉ rảnh Online';
     const training=Object.values(S.dt||{}).flat().filter(it=>
@@ -12887,8 +12940,8 @@ function soAttendanceDate(so,i){
       const locked=old&&!canChange(old);
       const list=day(thu).querySelector('.frWeekSlots');
       list.insertAdjacentHTML('beforeend',`<div class="frWeekSlot"><div class="frWeekFields">
-        <input class="f" aria-label="Giờ bắt đầu" data-week-time="bd" type="time" value="${esc(bd)}" ${locked?'disabled':''}>
-        <input class="f" aria-label="Giờ kết thúc" data-week-time="kt" type="time" value="${esc(kt)}" ${locked?'disabled':''}>
+        ${timeIn("",bd,`class="f" aria-label="Giờ bắt đầu" data-week-time="bd" ${locked?'disabled':''}`)}
+        ${timeIn("",kt,`class="f" aria-label="Giờ kết thúc" data-week-time="kt" ${locked?'disabled':''}`)}
         <div class="frModeRadios" role="radiogroup" aria-label="Hình thức" aria-required="true">${modes.map((value,i)=>modeRadio(value,value,hinh,!hinh&&i===0)).join('')}</div>
         <button class="btn sm" aria-label="Xoá khung" ${locked?'disabled':''}>×</button>
       </div>${locked?'<small class="muted">Đã có việc được giao</small>':''}<small class="frWeekError" role="alert"></small></div>`);
@@ -14132,8 +14185,8 @@ function soAttendanceDate(so,i){
     records.set(id,{...v,...(edit?.j?savedRecord(edit.j):{}),id,src,ref});
   };
   const reportLate=it=>{
+    if(hanGiaHan(it)||caHan2h(it.bd,it.kt))return !!it.submitted&&hasReport(it)&&reportLateOf(it);
     const deadline=hanOf(it);
-    if(hanGiaHan(it))return !!it.submitted&&hasReport(it)&&new Date(it.submitted)>deadline;
     if(it.state==='Nộp muộn')return true;
     if(!it.submitted||!hasReport(it))return false;
     if(it.late!=null)return !!it.late;
@@ -14199,7 +14252,7 @@ function soAttendanceDate(so,i){
           date:day0(it.date),who,type:'Báo cáo muộn – '+labels(it)+' '+dateText(it.date),amt:lateAmount});
       };
       if(reportLate(it))add('bao-cao',it.lam);
-      if(it.type==='truc'&&it.gvr?.at&&(hanGiaHan(it)?new Date(it.gvr.at)>hanGvOf(it):it.gvr.late))add('dung-lop',getTeacher(it));
+      if(it.type==='truc'&&it.gvr?.at&&gvReportLateOf(it))add('dung-lop',getTeacher(it));
     }
     // Chuyển bản ghi đứng lớp cũ sang cùng khoá nguồn của báo cáo.
     const migrated=new Set();
