@@ -4512,7 +4512,7 @@ const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
 S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
-const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh'];
+const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
   cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
@@ -7276,6 +7276,12 @@ window.isTSOnly=isTSOnly;window.isTSd=isTSd;window.isQLd=isQLd;window.isTPQL=isT
 {const st5=document.createElement('style');st5.textContent=`
 .hm-t td,.hm-t th{vertical-align:top;font-size:13px}.hm-t th{white-space:nowrap}.hm-t td:nth-child(2){min-width:150px}.hm-t td:nth-child(5){min-width:120px}.hm-t td small{display:block;color:var(--muted,#777);font-size:12px}
 .hm-st{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.hm-review{margin-top:8px;overflow-wrap:anywhere}.hm-review-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.hm-review ul{padding-left:20px}.hm-review li+li{margin-top:8px}
+.hm-review .row{margin-top:8px;gap:6px;flex-wrap:wrap}
+.hm-flags{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px}
+.hm-flags button,.hm-row-flags button{white-space:normal;text-align:left}
+.hm-row-flags{display:grid;justify-items:start;gap:4px;margin-top:4px}
 .hm-ok{background:#E3F2DA;color:#2F6F12}.hm-w{background:#FFF1D6;color:#8A5A00}.hm-b{background:#FBE3E1;color:#A32D2D}.hm-n{background:#EEF0EA;color:#555}.hm-i{background:#E3EEFB;color:#245C99}
 .hf{display:flex;flex-direction:column;gap:2px}
 .hsec{display:flex;align-items:center;gap:8px;margin:16px 0 8px;padding:7px 12px;border-radius:10px;background:#EAF3DE;color:#2F6F12;font-weight:800;font-size:14.5px}
@@ -7311,14 +7317,14 @@ const hmOfSt=st=>{const id=String(st&&st.id||'');return id.startsWith('hm-')?(S.
 const hmViewAll=()=>isTPQL()||isAdm()||unacc(meNow())==='truong thuy trang';
 const hmScope=()=>{
   const list=S.hsMoi||[];
-  if(hmViewAll())return list;
+  if(hmViewAll()||isTSOnly())return list;
   if(isQLd()){
     const me=meNow();
     const mine=new Set([...classes(),...Object.values(S.months||{}).flat()]
       .filter(c=>c?.ql===me).map(c=>c.ten));
     return list.filter(h=>!h.pt||h.pt===me||mine.has(h.lopDK)||mine.has(h.vao?.cls));
   }
-  return isTSOnly()?list.filter(hmSrcTS):list;
+  return list;
 };
 const hmVis=()=>{
   const list=hmScope();
@@ -7343,9 +7349,196 @@ const hmLop2Button=(h,attr='')=>hmConLop2(h)&&!isTSOnly()&&hmCanAct(h)?'<button 
 const hmTamValue=lop=>'tam:'+lop;
 const hmCanAct=h=>h.pt===meNow()||isTPQL();
 window.hmScope=hmScope;window.hmVis=hmVis;window.hmSt=hmSt;window.hmSrcTS=hmSrcTS;window.hmNguonLoai=hmNguonLoai;window.hmOfSt=hmOfSt;
+
+const hmNameKey=value=>unacc(value).replace(/\s+/g,' ').trim();
+const hmPhoneKey=value=>String(value??'').replace(/\D/g,'').replace(/^84/,'0');
+const hmDateText=h=>h.ngay?fd(h.ngay):'—';
+
+function hmDupGroups(list){
+  const parent=new Map(), buckets=new Map(), byId=new Map();
+  const root=h=>{
+    while(parent.get(h)!==h){
+      parent.set(h,parent.get(parent.get(h)));
+      h=parent.get(h);
+    }
+    return h;
+  };
+  for(const h of list){
+    parent.set(h,h);
+    const add=(type,label,value)=>{
+      const key=type+':'+value;
+      if(!buckets.has(key))buckets.set(key,new Map());
+      const bucket=buckets.get(key);
+      if(!bucket.has(h))bucket.set(h,new Set());
+      bucket.get(h).add(label);
+    };
+    const name=hmNameKey(h.ten), info=h.info||{};
+    if(name)add('name','tên',name);
+    for(const [label,value] of [['SĐT HS',info.sdt],['SĐT PH',info.sdtPh]]){
+      const phone=hmPhoneKey(value);
+      if(phone.length>=9)add('phone',label,phone);
+    }
+    const cccd=String(info.cccd??'').replace(/\s/g,'');
+    if(/^\d{12}$/.test(cccd))add('cccd','CCCD',cccd);
+  }
+  for(const bucket of buckets.values()){
+    if(bucket.size<2)continue;
+    const first=bucket.keys().next().value;
+    for(const h of bucket.keys()){
+      parent.set(root(h),root(first));
+      if(!byId.has(h.id))byId.set(h.id,[]);
+      byId.get(h.id).push({labels:bucket.get(h),bucket});
+    }
+  }
+  const groups=new Map();
+  for(const h of list){
+    if(!byId.has(h.id))continue;
+    const key=root(h);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(h);
+  }
+  return {groups:[...groups.values()],byId};
+}
+
+function hmDupReason(h,matches){
+  return matches.flatMap(({labels,bucket})=>[...bucket]
+    .filter(([other])=>other!==h)
+    .map(([other,otherLabels])=>{
+      const own=[...labels].join(' / '), peer=[...otherLabels].join(' / ');
+      return `Trùng ${own}${peer===own?'':' ↔ '+peer} với ${other.ten} (${hmDateText(other)})`;
+    })).join('\n');
+}
+
+function hmDupModal({groups,byId}){
+  openMd(`<h3>⚠ Có ${groups.length} nhóm data trùng lặp</h3>
+    ${groups.map((group,i)=>`<div class="card hm-review">
+      <b>Nhóm ${i+1}</b>
+      <ul>${group.map(h=>`<li><button class="lnk2" data-hm-open="${esc(h.id)}">${esc(h.ten)}</button>
+        · ${esc(hmLopTxt(h))} · ${esc(hmDateText(h))} · ${esc(h.pt||'Chưa nhận ca')}
+        <div class="hm-review-text muted">${esc(hmDupReason(h,byId.get(h.id)))}</div></li>`).join('')}</ul>
+    </div>`).join('')}`);
+  hmBindOpen(Q$('#md'));
+}
+
+function hmBindOpen(el){
+  el.querySelectorAll('[data-hm-open]').forEach(b=>b.onclick=()=>{
+    const h=S.hsMoi.find(h=>h.id===b.dataset.hmOpen);
+    if(h)window.hmForm(h);
+    else toast('Hồ sơ đã được xóa');
+  });
+}
+
+const HM_NOTE_KEY='hmNote';
+const HM_NOTE_ITEMS=['Tên','SĐT HS','SĐT PH','Lớp','Khác'];
+const hmCanReviewNotes=()=>hmViewAll()&&!isTSOnly();
+const hmNoteDemo=()=>!window.__VLSN_PROD__&&(typeof PROD==='undefined'||!PROD);
+function hmLoadNotes(){
+  if(Array.isArray(S.hmNote)&&S.hmNote.length)return S.hmNote;
+  if(hmNoteDemo()){
+    try{
+      const saved=JSON.parse(localStorage.getItem(HM_NOTE_KEY));
+      if(Array.isArray(saved))return saved;
+    }catch(e){}
+  }
+  return Array.isArray(S.hmNote)?S.hmNote:[];
+}
+S.hmNote=hmLoadNotes();
+function hmSaveNotes(notes){
+  S.hmNote=notes;
+  if(hmNoteDemo()){try{localStorage.setItem(HM_NOTE_KEY,JSON.stringify(notes))}catch(e){}}
+  schedP();
+  return true;
+}
+
+function hmNoteRecipients(){
+  const trang=STAFF.find(s=>hmNameKey(s.ten)==='truong thuy trang');
+  return trang?[trang.ten]:STAFF.filter(s=>s.vt?.includes('Trưởng phòng quản lý')).map(s=>s.ten);
+}
+
+// Restore demo notifications from the same locally persisted notes.
+function hmNoteNotices(){
+  const seen=new Set(S.notif.map(n=>n.nid));
+  const add=(nid,to,text,at)=>{
+    if(seen.has(nid))return;
+    S.notif.unshift({nid,to,text,at:new Date(at),read:false});
+    seen.add(nid);
+  };
+  const recipients=hmNoteRecipients();
+  for(const n of S.hmNote){
+    for(const to of recipients)add(n.id+'-new-'+to,to,`${n.by} ghi chú cần sửa data ${n.ten}: ${n.text}`,n.at);
+    if(n.xong)add(n.id+'-done',n.by,`Cô Trang đã xử lý ghi chú về ${n.ten}`,n.xuLyAt);
+  }
+}
+hmNoteNotices();
+window.addEventListener('storage',e=>{
+  if(e.key!==HM_NOTE_KEY)return;
+  S.hmNote=hmLoadNotes();
+  hmNoteNotices();
+  rerender();
+});
+
+function hmNoteForm(h,back=closeMd){
+  if(!isTSOnly()||!S.hsMoi.includes(h))return;
+  openMd(`<h3>📝 Ghi chú cần sửa · ${esc(h.ten)}</h3>
+    <form id="hmNoteForm" class="hg">
+      <label>Mục cần sửa<select class="f" name="muc"><option value="">— Chọn mục (không bắt buộc) —</option>
+        ${HM_NOTE_ITEMS.map(m=>`<option>${m}</option>`).join('')}</select></label>
+      <label>Nội dung<textarea class="f" name="text" rows="4" required></textarea></label>
+      <div class="row"><button type="button" class="btn" id="hmNoteBack">Hủy</button>
+        <button class="btn pri" type="submit">Gửi ghi chú</button></div>
+    </form>`);
+  Q$('#hmNoteBack').onclick=back;
+  const form=Q$('#hmNoteForm');
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!isTSOnly()||!S.hsMoi.includes(h))return;
+    const input=form.elements.namedItem('text'), text=input.value.trim();
+    if(!text){input.focus();toast('Nhập nội dung ghi chú');return}
+    const note={id:globalThis.crypto?.randomUUID?.()||nid('hmNote'),hmId:h.id,ten:h.ten,by:meNow(),
+      at:new Date().toISOString(),muc:form.elements.namedItem('muc').value,text,xong:false,xuLyBy:'',xuLyAt:''};
+    if(!hmSaveNotes([note,...hmLoadNotes()]))return;
+    hmNoteNotices();
+    closeMd();
+    rerender();
+    toast('Đã gửi ghi chú cần sửa');
+  };
+}
+
+const hmNoteStatus=n=>n.xong?'Đã xử lý':'Chờ xử lý';
+function hmNoteDetails(n){
+  return `<div class="muted">${esc(n.by)} · ${esc(new Date(n.at).toLocaleString('vi-VN'))}${n.muc?' · '+esc(n.muc):''} · ${hmNoteStatus(n)}</div>
+    <div class="hm-review-text">${esc(n.text)}</div>`;
+}
+
+function hmReviewNotes(){
+  if(!hmCanReviewNotes())return;
+  S.hmNote=hmLoadNotes();
+  openMd(`<h3>📝 Ghi chú cần sửa từ tuyển sinh</h3>
+    ${S.hmNote.map(n=>{
+      const h=S.hsMoi.find(h=>h.id===n.hmId);
+      return `<div class="card hm-review"><b>${esc(h?.ten||n.ten)}</b>
+        ${hmNoteDetails(n)}
+        <div class="row">${h?`<button class="btn sm" data-hm-open="${esc(h.id)}">Mở hồ sơ</button>`:'<span class="muted">Hồ sơ đã xóa</span>'}
+          ${n.xong?'':`<button class="btn sm pri" data-hm-note-done="${esc(n.id)}">✓ Đã xử lý</button>`}</div>
+      </div>`;
+    }).join('')||'<p class="muted">Chưa có ghi chú.</p>'}`);
+  const modal=Q$('#md');
+  hmBindOpen(modal);
+  modal.querySelectorAll('[data-hm-note-done]').forEach(b=>b.onclick=()=>{
+    if(!hmCanReviewNotes())return;
+    const notes=hmLoadNotes(), note=notes.find(n=>n.id===b.dataset.hmNoteDone);
+    if(!note||note.xong){hmReviewNotes();return}
+    const updated={...note,xong:true,xuLyBy:meNow(),xuLyAt:new Date().toISOString()};
+    if(!hmSaveNotes(notes.map(n=>n===note?updated:n)))return;
+    hmNoteNotices();
+    rerender();
+    hmReviewNotes();
+    toast('Đã đánh dấu xử lý ghi chú');
+  });
+}
 /* ---- form thêm / sửa ---- */
 const MTS=['Lấy lại gốc lý','Học cơ bản đáp ứng điểm trên trường','Học để thi đại học điểm cao','Được định hướng tư duy, động lực học'];
-function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{files:[]},mt:{},mon:[],kenh:{},giaSu:{}};const ts=isTSOnly(),tsReadOnly=ts;
+function hmForm(h){const isNew=!h;if(isNew&&hmBlockTS())return;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{files:[]},mt:{},mon:[],kenh:{},giaSu:{}};const ts=isTSOnly(),tsReadOnly=ts;
   const ro=ts||(!isNew&&!isAdm()&&isQLd()&&!isTPQL()&&!!h.pt&&h.pt!==meNow());
   const I=h.info||{},K=h.kenh||{},G=h.giaSu||{},M=h.mt||{};const V=(x)=>esc(x==null?'':String(x));
   const ck=(grp,k,lab,on)=>`<button type="button" data-ck="${grp}" data-k="${k}" class="${on?'on':''}">${lab}</button>`;
@@ -7399,7 +7592,11 @@ function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{
     chon2=lop2.value;
     Q$('#h_lich').textContent=c?`📅 Lịch lớp: ${(c.lich||[]).map(l=>`${l.thu} ${l.bd}–${l.kt}`).join(' · ')||'chưa có'} · GV ${c.gv?short(c.gv):'—'}`:'';if(c&&!tsReadOnly&&Q$('#h_cs')&&!Q$('#h_cs').dataset.touched){Q$('#h_cs').value=c.hinh==='Online'?'Online':(c.coso||'')}else if(!tsReadOnly&&!Q$('#h_cs').value&&/\bONL\b/.test(tam)){Q$('#h_cs').value='Online'}};lich();
   Q$('#x').onclick=closeMd;
-  if(tsReadOnly)return;
+  if(tsReadOnly){
+    Q$('#x').insertAdjacentHTML('beforebegin','<button type="button" class="btn" id="hmNoteProfile">📝 Ghi chú cần sửa</button>');
+    Q$('#hmNoteProfile').onclick=()=>hmNoteForm(h,()=>window.hmForm(h));
+    return;
+  }
   if(Q$('#h_vao2'))Q$('#h_vao2').onclick=()=>hmVao(h);
   lop2.onchange=()=>{chon2=lop2.value};
   Q$('#h_lop').addEventListener('change',lich);Q$('#h_cs').addEventListener('change',e=>e.target.dataset.touched=1);
@@ -7526,29 +7723,70 @@ function hmUndo(h){
   delete h.vao;delete h.vao2;schedP();rerender();toast('Đã hoàn tác – gỡ học sinh khỏi lớp');
 }
 /* ---- trang danh sách học sinh mới ---- */
-const HMV={q:'',f:'',nv:''};
-VIEWS['hs-moi']=el=>{const me=meNow();const L0=hmVis().filter(h=>!el.__mine||h.pt===me);const q=unacc(HMV.q);const ts=isTSOnly();
-  let L=L0.filter(h=>!q||unacc(h.ten+' '+(h.info&&h.info.ph||'')+' '+(h.info&&h.info.sdtPh||'')+' '+(h.info&&h.info.sdt||'')+' '+(h.sale||'')+' '+hmLopTxt(h)).includes(q));
+const HMV={q:'',f:'',nv:'',dup:false};
+VIEWS['hs-moi']=el=>{const me=meNow();const L0=hmVis().filter(h=>!el.__mine||h.pt===me);const q=hmNameKey(HMV.q);const ts=isTSOnly();
+  const phone=/^\+?[\d\s().-]+$/.test(q)?hmPhoneKey(q):'';
+  const duplicates=hmDupGroups(S.hsMoi), showNotes=hmCanReviewNotes();
+  const rowNotes=new Map();
+  for(const n of S.hmNote){
+    if(!(ts?n.by===me:showNotes&&!n.xong))continue;
+    if(!rowNotes.has(n.hmId))rowNotes.set(n.hmId,[]);
+    rowNotes.get(n.hmId).push(n);
+  }
+  let L=L0.filter(h=>{
+    if(HMV.dup&&duplicates.groups.length&&!duplicates.byId.has(h.id))return false;
+    if(!q)return true;
+    const I=h.info||{};
+    return [h.ten,I.ph,I.sdtPh,I.sdt,h.sale,hmLopTxt(h)].some(v=>hmNameKey(v).includes(q))||
+      (phone&&[I.sdt,I.sdtPh].some(v=>hmPhoneKey(v).includes(phone)));
+  });
   if(HMV.f&&(HMV.f!=='ton'||(!el.__mine&&(isQLd()||isAdm()))))L=L.filter(h=>HMV.f==='ton'?hmBacklog(h):hmSt(h).k===HMV.f);if(hmViewAll()&&HMV.nv)L=L.filter(h=>(h.pt||'')===(HMV.nv==='_'?'':HMV.nv));
   L=L.slice().sort((a,b)=>(b.ngay||0)-(a.ngay||0));const cnt=k=>L0.filter(h=>hmSt(h).k===k).length;
-  const canAdd=isQLd()||isAdm();
-  el.innerHTML=`<div class="top"><div><h1>Danh sách học sinh mới</h1><p class="sub">${hmViewAll()?'Tất cả học sinh mới – lọc theo nhân viên phụ trách.':ts?'Học sinh nguồn phòng tuyển sinh (kể cả đã vào lớp) – kèm sale, SĐT học sinh và phụ huynh.':'Học sinh thuộc lớp bạn quản lý, ca bạn phụ trách và học sinh đang chờ nhận ca.'}</p></div><div class="row">${canAdd?'<button class="btn pri" id="hmAdd">＋ Thêm học sinh</button>':''}</div></div>
-   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="f" id="hmQ" placeholder="Tìm tên, phụ huynh, SĐT, lớp…" value="${esc(HMV.q)}" style="min-width:240px">
+  const canAdd=!ts&&(isQLd()||isAdm());
+  el.innerHTML=`<div class="top"><div><h1>Danh sách học sinh mới</h1><p class="sub">${ts?'Tất cả học sinh mới · Chỉ xem.':hmViewAll()?'Tất cả học sinh mới – lọc theo nhân viên phụ trách.':'Học sinh thuộc lớp bạn quản lý, ca bạn phụ trách và học sinh đang chờ nhận ca.'}</p></div><div class="row">${canAdd?'<button class="btn pri" id="hmAdd">＋ Thêm học sinh</button>':''}</div></div>
+   ${duplicates.groups.length||showNotes?`<div class="hm-flags">
+    ${duplicates.groups.length?`<button type="button" class="btn hm-b" data-hm-dups>⚠ Có ${duplicates.groups.length} nhóm data trùng lặp</button>
+      <button type="button" class="sfc ${HMV.dup?'on':''}" data-hm-filter-dups aria-pressed="${HMV.dup}">Chỉ data trùng</button>`:''}
+    ${showNotes?`<button type="button" class="btn hm-w" data-hm-review>📝 Ghi chú cần sửa từ tuyển sinh (${S.hmNote.filter(n=>!n.xong).length} chưa xử lý)</button>`:''}
+   </div>`:''}
+   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="f" id="hmQ" placeholder="Tìm tên, SĐT học sinh/phụ huynh…" aria-label="Tìm tên, SĐT học sinh/phụ huynh" value="${esc(HMV.q)}" style="width:275px;max-width:100%">
     ${[['','Tất cả',L0.length],['cho','Chờ nhận ca',cnt('cho')],['chua','Chưa vào lớp',cnt('chua')],['doi','Chờ điểm danh',cnt('doi')],['qua','Quá buổi chưa điểm danh',cnt('qua')],['vao','Đã vào lớp',cnt('vao')],['khong','Không học',cnt('khong')],...(!el.__mine&&(isQLd()||isAdm())?[['ton','Tồn đọng',L0.filter(h=>hmBacklog(h)).length]]:[])].map(([k,t,n])=>`<button class="sfc ${HMV.f===k?'on':''}" data-hmf="${k}">${t} <b>${n}</b></button>`).join('')}
     ${hmViewAll()?`<select class="f" id="hmNv" style="max-width:200px"><option value="">Mọi nhân viên</option><option value="_" ${HMV.nv==='_'?'selected':''}>Chưa ai nhận</option>${qlStaffPQ().map(n=>`<option ${n===HMV.nv?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}</div>
    <div class="card tw" style="padding:0"><table class="hm-t"><thead><tr><th>Ngày nhận</th><th>Học sinh</th><th>Lớp đăng ký</th><th>NV phụ trách</th><th>KT đầu vào</th><th>Phụ huynh</th><th>Ngày vào lớp</th><th>Xác nhận</th><th>Gia sư</th>${ts?'':'<th>Học phí</th>'}<th>Nguồn</th><th>Sale</th><th>Đối chiếu</th></tr></thead><tbody>
    ${L.map(h=>{const s=hmSt(h);const I=h.info||{};const vao=h.vao?(s.k==='vao'?`<b>Vào lớp ngày: ${fd(s.d)}</b>`:`<span class="muted">Dự kiến học từ ${fd(h.vao.date)}</span>`)+`<small>${esc(h.vao.cls)}${s.k!=='vao'&&!ts&&hmCanAct(h)?` · <button class="lnk2" data-hmu="${esc(h.id)}" style="color:#B3261E">hoàn tác</button>`:''}</small>`:(h.pt&&!ts&&s.k!=='khong'&&hmCanAct(h)?`<button class="btn sm pri" data-hmv="${esc(h.id)}">Chuyển vào lớp</button>`:'<span class="muted">—</span>');
-     return `<tr><td>${h.ngay?fd(h.ngay):'—'}</td><td><button class="lnk2" data-hme="${esc(h.id)}"><b>${esc(h.ten)}</b></button>${I.truong?`<small>${esc(I.truong)}</small>`:''}${I.sdt?`<small>HS: ${esc(I.sdt)}</small>`:''}</td><td><b>${esc(hmLopTxt(h))}</b>${hmLopBadge(h)}<small>${esc(h.coso||'—')}</small></td>
+      const matches=duplicates.byId.get(h.id), notes=rowNotes.get(h.id)||[];
+      return `<tr><td>${hmDateText(h)}</td><td><button class="lnk2" data-hme="${esc(h.id)}"><b>${esc(h.ten)}</b></button>${I.truong?`<small>${esc(I.truong)}</small>`:''}${I.sdt?`<small>HS: ${esc(I.sdt)}</small>`:''}
+       ${matches||notes.length||ts?`<div class="hm-row-flags">
+         ${matches?`<button type="button" class="hm-st hm-b" data-hm-dup="${esc(h.id)}" title="${esc(hmDupReason(h,matches))}">⚠ Trùng lặp data</button>`:''}
+         ${ts?`<button type="button" class="lnk2" data-hm-note="${esc(h.id)}">📝 Ghi chú cần sửa</button>
+           ${notes.map(n=>`<button type="button" class="hm-st ${n.xong?'hm-ok':'hm-w'}" data-hm-note-status="${esc(n.id)}" title="${esc(n.text)}">${hmNoteStatus(n)}</button>`).join('')}`:
+           notes.length?'<button type="button" class="hm-st hm-w" data-hm-review>📝 Cần sửa</button>':''}
+       </div>`:''}</td><td><b>${esc(hmLopTxt(h))}</b>${hmLopBadge(h)}<small>${esc(h.coso||'—')}</small></td>
       <td>${h.pt?esc(short(h.pt)):(isQLd()||isAdm()?`<button class="btn sm" data-hmn="${esc(h.id)}">Nhận ca</button>`:'<span class="hm-st hm-w">chờ nhận</span>')}</td>
       <td>${h.kq&&h.kq.diem?`<b>${esc(h.kq.diem)}</b>`:'—'}${h.kq&&h.kq.files&&h.kq.files.length?`<small>📎 ${h.kq.files.length} file</small>`:''}${h.kq&&h.kq.nx?`<small title="${esc(h.kq.nx)}">💬 có nhận xét</small>`:''}</td>
       <td>${I.ph?`${I.qh?esc(I.qh)+' ':''}${esc(I.ph)}`:'—'}${I.ngheNghiep?`<small>${esc(I.ngheNghiep)}</small>`:''}${I.sdtPh?`<small>${esc(I.sdtPh)}</small>`:''}</td>
       <td>${vao}${hmLop2Button(h,'data-hmv="'+esc(h.id)+'"')}</td><td><span class="hm-st ${s.c}">${esc(s.t)}</span></td><td>${h.giaSu&&h.giaSu.on?`<span class="hm-st hm-i">Có gia sư</span>${h.giaSu.soCa?`<small>${esc(h.giaSu.soCa)} ca</small>`:''}`:'—'}</td>
       ${ts?'':`<td><select class="f" data-hmp="${esc(h.id)}" ${h.pt&&!hmCanAct(h)?'disabled':''} style="font-size:12.5px;padding:3px 4px;min-width:110px">${['','Đã báo HP','Hoàn thành HP','Không học'].map(x=>`<option ${x===(h.hocPhi||'')?'selected':''} value="${x}">${x||'—'}</option>`).join('')}</select></td>`}
       <td><span class="hm-st hm-n">${esc(hmNguonLoai(h))}</span>${h.nguon?`<small>${esc(h.nguon)}</small>`:''}</td><td>${h.sale?esc(short(h.sale)):'—'}</td><td style="font-size:12.5px">${h.vao?(s.k==='vao'?'✓ Khớp sổ điểm danh – '+esc(h.vao.cls):s.k==='mat'?'✗ Không thấy tên trong sổ':'→ '+esc(h.vao.cls)+': chờ điểm danh'):(h.lopDK?'… Chưa chốt lớp':'—')}</td></tr>`}).join('')||`<tr><td colspan="14" class="muted" style="padding:14px">Chưa có học sinh.</td></tr>`}</tbody></table></div>`;
-  const qi=Q$('#hmQ');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(()=>{HMV.q=qi.value;rerender();const n=Q$('#hmQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},300)};
+  const qi=el.querySelector('#hmQ');qi.oninput=()=>{HMV.q=qi.value;clearTimeout(qi.t);qi.t=setTimeout(()=>{rerender();const n=Q$('#hmQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},300)};
   el.querySelectorAll('[data-hmf]').forEach(b=>b.onclick=()=>{HMV.f=b.dataset.hmf;rerender()});if(Q$('#hmNv'))Q$('#hmNv').onchange=e=>{HMV.nv=e.target.value;rerender()};
   if(Q$('#hmAdd'))Q$('#hmAdd').onclick=()=>hmForm(null);
   const byId=id=>S.hsMoi.find(x=>x.id===id);
+  const groupButton=el.querySelector('[data-hm-dups]');
+  if(groupButton)groupButton.onclick=()=>hmDupModal(duplicates);
+  const dupFilter=el.querySelector('[data-hm-filter-dups]');
+  if(dupFilter)dupFilter.onclick=()=>{HMV.dup=!HMV.dup;rerender()};
+  el.querySelectorAll('[data-hm-dup]').forEach(b=>b.onclick=()=>{
+    const h=byId(b.dataset.hmDup);
+    if(h)openMd(`<h3>⚠ Trùng lặp data · ${esc(h.ten)}</h3>
+      <div class="hm-review-text">${esc(hmDupReason(h,duplicates.byId.get(h.id)))}</div>`);
+  });
+  el.querySelectorAll('[data-hm-review]').forEach(b=>b.onclick=hmReviewNotes);
+  el.querySelectorAll('[data-hm-note]').forEach(b=>b.onclick=()=>hmNoteForm(byId(b.dataset.hmNote)));
+  el.querySelectorAll('[data-hm-note-status]').forEach(b=>b.onclick=()=>{
+    const n=S.hmNote.find(n=>n.id===b.dataset.hmNoteStatus&&n.by===meNow());
+    if(isTSOnly()&&n)openMd(`<h3>📝 Ghi chú cần sửa · ${esc(n.ten)}</h3>${hmNoteDetails(n)}`);
+  });
   el.querySelectorAll('[data-hme]').forEach(b=>b.onclick=()=>hmForm(byId(b.dataset.hme)));
   el.querySelectorAll('[data-hmv]').forEach(b=>b.onclick=()=>hmVao(byId(b.dataset.hmv)));
   el.querySelectorAll('[data-hmu]').forEach(b=>b.onclick=()=>hmUndo(byId(b.dataset.hmu)));
@@ -7889,8 +8127,8 @@ TS_HIDE.forEach(v=>{const f=VIEWS[v];if(f&&!f._ts){VIEWS[v]=function(el){if(tsOn
 {const f=VIEWS['lich-truc-lop'];if(f&&!f._ts2){VIEWS['lich-truc-lop']=function(el){const r=f.apply(this,arguments);try{if(tsOnly())el.querySelectorAll('h1').forEach(h=>h.textContent=h.textContent.replace('Lịch trực lớp','Lịch học các lớp'))}catch(e){}tsNav();return r};VIEWS['lich-truc-lop']._ts2=1}}
 setTimeout(tsNav,0);document.addEventListener('change',e=>{if(e.target&&e.target.id==='who')setTimeout(tsNav,50)});
 
-// 19. Tổng quan phòng tuyển sinh = danh sách học sinh mới của chính bạn đó + nút thêm
-{const f=VIEWS['tong-quan'];if(f&&!f._ts){VIEWS['tong-quan']=function(el){if(tsOnly()&&VIEWS['hs-moi']){const r=VIEWS['hs-moi'].apply(this,arguments);try{const h=el.querySelector('.top h1');if(h)h.textContent='Tổng quan';const p=el.querySelector('.top .sub');if(p)p.textContent='Học sinh nguồn phòng tuyển sinh – theo dõi sale, tình trạng nhận ca và vào lớp.'}catch(e){}return r}return f.apply(this,arguments)};VIEWS['tong-quan']._ts=1}}
+// 19. Tổng quan phòng tuyển sinh dùng danh sách học sinh mới ở chế độ chỉ xem.
+{const f=VIEWS['tong-quan'];if(f&&!f._ts){VIEWS['tong-quan']=function(el){if(tsOnly()&&VIEWS['hs-moi']){const r=VIEWS['hs-moi'].apply(this,arguments);const h=el.querySelector('.top h1');if(h)h.textContent='Tổng quan';return r}return f.apply(this,arguments)};VIEWS['tong-quan']._ts=1}}
 
 
 // 20. Tổng quan phòng quản lý: thêm danh sách học sinh mới bạn đó đã nhận + nút thêm
@@ -9913,6 +10151,7 @@ let syncTsSourceFromManagement;
     };
   }
   function testReady(row){
+    if(hmBlockTS())return false;
     if(!row.ten?.trim()||!row.lop?.trim()||!campuses().includes(row.coso)){
       toast('Bổ sung Tên, Lớp đăng kí và Cơ sở trước khi chuyển');
       return false;
@@ -9920,6 +10159,7 @@ let syncTsSourceFromManagement;
     return confirm('Xác nhận đã test và chuyển học sinh sang phòng quản lý?');
   }
   function markTested(row){
+    if(hmBlockTS())return;
     let h=managementRow(row);
     if(!row.hmId&&!h){
       h={id:newId(),ngay:new Date(dayNow()+'T00:00:00'),ten:row.ten,lopDK:row.lop,coso:row.coso,
