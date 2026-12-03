@@ -697,7 +697,7 @@ function addSeries(o){
   const s={id:nid('sr'),...o};S.series.push(s);
   for(let d=day0(o.tu);d<=o.den;d=addD(d,1)){o.lich.filter(l=>l.thu===thuOf(d)).forEach(l=>{
     if(o.skip&&+day0(o.skip)===+d)return;
-    S.kem.push({id:nid('ks'),type:'kemnhom',series:s.id,hinh:o.hinh||'Offline',ten:`${o.ten} · ${fd(d)}`,lam:o.lam,giao:o.giao,date:new Date(d),bd:l.bd,kt:l.kt,han:hanTheoCa(d,l.bd,l.kt),hs:[],noidung:o.noidung||'',nhanxet:'',
+    S.kem.push({id:nid('ks'),type:'kemnhom',series:s.id,hinh:o.hinh||'Offline',ten:`${o.ten} · ${fd(d)}`,lam:o.lam,giao:o.giao,date:new Date(d),bd:l.bd,kt:l.kt,han:hanTheoCa(d,l.bd,l.kt),hs:[],noidung:o.noidung||'',vdTruoc:o.vdTruoc||'',nhanxet:'',
       state:d<day0(NOW)?(d.getDate()%3?'Đã duyệt':null):null})})}
   return s;
 }
@@ -1522,13 +1522,15 @@ Chỉ trả về JSON: {"van_de_truoc":"","da_xu_ly":"","ton_tai":""}`,{images:f
 function kemModal(k){
   parseOldKem(k);
   const nhom=k.type==='kemnhom',w=canWrite(k),giver=isGiver(k)&&!xoaCho(k)&&!done(st(k)),ro=w?'':'readonly';
+  const qlEdit=(giver||(typeof isTPQL==='function'&&isTPQL()))&&!xoaCho(k)&&!done(st(k))&&st(k)!=='Chờ duyệt';
+  const contentRo=w||qlEdit?'':'readonly';
   const onl=nhom&&kemHinh(k)==='Online',offN=nhom&&!onl,aiOK=w||giver||canApprove(k)||isTop();
   const draft=k.hs.map(h=>({...h}));
   const ser=k.series&&S.series.find(s=>s.id===k.series);
   const o={names:giver||(nhom&&w),pick:offN&&(giver||w),attend:!nhom||offN,vo:true,work:w,max:nhom?0:2,giver};
   const gro=giver?'':'readonly';
   setTimeout(()=>{const b=$('#k_bu');if(!b)return;b.querySelectorAll('[data-bu]').forEach(cb=>cb.onchange=()=>{const [ri,i]=cb.dataset.bu.split('|').map(Number);const B=buItems(k.hs[ri],k.id);if(!B)return;const x=B.L.find(y=>y.i===i);buLink(B,i,k.id,cb.checked);cb.closest('.bul').classList.toggle('on',cb.checked);
-    if(cb.checked&&x){const t=`Học bù buổi nghỉ ${fd(x.d||NOW)} – ${baiName(x.bai)}`;const nd=$('#k_nd');if(nd&&!nd.value.includes(t)){nd.value=(nd.value?nd.value+'\n':'')+t;k.noidung=nd.value}}
+    if(cb.checked&&x){const t=`Học bù buổi nghỉ ${fd(x.d||NOW)} – ${baiName(x.bai)}`;const nd=$('#k_nd');if(nd&&!nd.readOnly&&!nd.value.includes(t)){nd.value=(nd.value?nd.value+'\n':'')+t;k.noidung=nd.value}}
     if(cb.checked)k.muc=NG_BU;toast(cb.checked?'Đã gắn buổi kèm vào buổi nghỉ – sổ theo dõi cập nhật':'Đã bỏ gắn học bù')})},0);
   openMd(`<h3 id="kTitle">${esc(kemTitle(k))}</h3>
    <div class="row muted" style="font-size:12.5px"><span class="chip">${TYPE_NAME[k.type]}${nhom?' · từ 3 bạn':' · 1–2 bạn'}</span>Trợ giảng: <b>${esc(k.lam)}</b> · Giao bởi: ${esc(k.giao)}${ser?` · <span class="chip">Lịch cố định: ${ser.lich.map(l=>l.thu+' '+l.bd).join(', ')}</span>`:''}${!nhom?' · <span>Tên việc tự đặt theo học sinh, lớp, ngày giờ</span>':''}</div>
@@ -1545,8 +1547,8 @@ function kemModal(k){
     <div class="fld full"><span>Mục tiêu${giver?' <span style="color:var(--bad)">*</span>':''}</span>${mucSeg('k_mt',k.muc||'',!giver)}</div>
     <div class="fld full"><span>Hình thức kèm</span>${hinhSeg('k_hinh',kemHinh(k),!giver)}${nhom?'<span style="font-weight:400">Kèm nhóm online: báo cáo tháng tính tối đa 15 học sinh/ca</span>':''}</div>
     <div class="fld full"><span>Ngày giờ kèm</span><div class="row k-wrap" style="gap:6px"><input class="f" type="date" id="k_d" value="${k.date?iso(k.date):''}" ${gro} style="width:170px">${timeIn("k_bd",k.bd,`class="f" ${gro} style="width:130px"`)}<span>–</span>${timeIn("k_kt",k.kt,`class="f" ${gro} style="width:130px"`)}</div></div>
-    <label class="fld full">Nội dung kèm<textarea class="f" id="k_nd" rows="2" ${ro} placeholder="VD: Ôn phương trình sóng – 3 dạng bài">${esc(k.noidung)}</textarea></label>
-    <label class="fld full"><span><span class="num">1</span>Vấn đề trước khi kèm</span><textarea class="f" id="k_v1" rows="2" ${ro} placeholder="Học sinh đang vướng gì, vì sao cần kèm">${esc(k.vdTruoc||'')}</textarea></label>
+    <label class="fld full">Nội dung kèm<textarea class="f" id="k_nd" rows="2" ${contentRo} placeholder="VD: Ôn phương trình sóng – 3 dạng bài">${esc(k.noidung)}</textarea></label>
+    <label class="fld full"><span><span class="num">1</span>Vấn đề trước khi kèm</span><textarea class="f" id="k_v1" rows="2" ${contentRo} placeholder="Học sinh đang vướng gì, vì sao cần kèm">${esc(k.vdTruoc||'')}</textarea></label>
     <label class="fld full"><span><span class="num">2</span>Nội dung đã xử lý</span><textarea class="f" id="k_v2" rows="2" ${ro} placeholder="Đã giảng lại, chữa bài, cho làm bài kiểm tra…">${esc(k.daXuLy||'')}</textarea></label>
     ${!nhom?`<label class="fld full" id="k_lyW" style="display:${draft.some(h=>h.co)||!draft.length?'none':'flex'}"><span>Lý do học sinh không đến <span style="font-weight:400">(buổi không có học sinh đến thì không tính ca)</span></span><input class="f" id="k_ly" value="${esc(k.lydo||'')}" ${ro} placeholder="VD: Học sinh ốm, phụ huynh báo nghỉ"></label>`:''}
     <label class="fld full"><span><span class="num">3</span>Vấn đề còn tồn tại</span><textarea class="f" id="k_v3" rows="2" ${ro} placeholder="Còn yếu phần nào, cần làm gì tiếp">${esc(k.tonTai||'')}</textarea></label>
@@ -1591,14 +1593,22 @@ function kemModal(k){
     redraw();toast(ok?'Đã duyệt thêm học sinh':'Đã từ chối')});
   if($('#toSeries'))$('#toSeries').onclick=()=>seriesModal(k);
   const saveGiver=()=>{k.hs=draft.filter(h=>h.ten||h.lop);const d=$('#k_d').value;k.bd=$('#k_bd').value;k.kt=$('#k_kt').value;if(d){k.date=new Date(d+'T00:00');k.han=hanTheoCa(k.date,k.bd,k.kt)}k.hinh=segVal('k_hinh')||k.hinh;k.nguon=segVal('k_ng')||k.nguon;k.muc=segVal('k_mt')||k.muc;if(!nhom)k.ten=kemTitle(k)};
+  let savedContent=$('#k_nd').value,savedIssue=$('#k_v1').value;
+  const saveContent=()=>{
+    const noidung=$('#k_nd').value,vdTruoc=$('#k_v1').value;
+    const changed=noidung!==savedContent||vdTruoc!==savedIssue;
+    savedContent=noidung;savedIssue=vdTruoc;
+    k.noidung=noidung;k.vdTruoc=vdTruoc;
+    if(qlEdit&&changed)notify(k.lam,`${ME()} đã cập nhật nội dung kèm: ${titleOf(k)}`,k,{demoInbox:true});
+  };
   const saveWork=()=>{
     k.hs=onl?draft.filter(h=>h.ten||h.lop):nhom||k.hs.length!==draft.length?draft:k.hs.map((h,i)=>({...h,co:draft[i].co}));
     k.hs.forEach((h,i)=>{const source=onl?h:draft[i];setVo(h,voUrls(source),voFiles(source))});
-    k.lydo=$('#k_ly')?.value||k.lydo;k.noidung=$('#k_nd').value;k.vdTruoc=$('#k_v1').value;k.daXuLy=$('#k_v2').value;k.tonTai=$('#k_v3').value;
+    k.lydo=$('#k_ly')?.value||k.lydo;k.daXuLy=$('#k_v2').value;k.tonTai=$('#k_v3').value;
   };
   if(!nhom)box.addEventListener('change',e=>{if(e.target.classList.contains('h-co')){const w2=$('#k_lyW');if(w2)w2.style.display=draft.some(h=>h.co)?'none':'flex'}});
   const ar=[...$('#md').children].filter(e=>e.classList.contains('row')).pop();if(canDel(k)&&!canReviewXoaDN(k)&&ar)ar.insertAdjacentHTML('beforebegin',`<div class="row">${delBtn(k)}</div>`);bindDel(k);
-  bindActions(k,()=>{if(giver)saveGiver();if(w)saveWork()});
+  bindActions(k,()=>{if(giver)saveGiver();if(w)saveWork();if(w||qlEdit)saveContent()});
   {const dy=$('#dy');if(dy){const f=dy.onclick;dy.onclick=e=>{if(draft.some(h=>h.req)){toast('Còn yêu cầu thêm học sinh đang chờ – duyệt hoặc từ chối trước');return}f(e)}}}
   if(w&&typeof uploadImg==='function'){
     const buttons=[$('#save'),$('#nop')].filter(Boolean);
@@ -1625,7 +1635,7 @@ function kemModal(k){
   }
   {const nb=$('#nop');if(nb&&nhom){const f=nb.onclick;nb.onclick=e=>{const v=($('#k_vid')?.value||'').trim();if(!/^https?:\/\//i.test(v)){toast('Kèm nhóm cần dán link video bài giảng trước khi nộp');$('#k_vid')?.focus();return}if(offN&&!(k.proofImgs||[]).length){toast('Kèm nhóm offline cần 1 ảnh minh chứng trước khi nộp');$('#pfW')?.scrollIntoView({block:'center'});return}f(e)}}}
   {const nb=$('#nop');if(nb&&onl){const f=nb.onclick;nb.onclick=e=>{if(!(k.zoomImgs||[]).length&&!nb.dataset.zw){nb.dataset.zw='1';toast('Chưa có ảnh người tham gia Zoom – bấm “Nộp báo cáo” lần nữa để vẫn nộp');return}f(e)}}}
-  if(giver&&!w){$('#x').insertAdjacentHTML('afterend','<button class="btn pri" id="gSave">Lưu thay đổi</button>');$('#gSave').onclick=()=>{saveGiver();closeMd();rerender();toast('Đã lưu – trợ giảng thấy thông tin mới')}}
+  if((giver||qlEdit)&&!w){$('#x').insertAdjacentHTML('afterend','<button class="btn pri" id="gSave">Lưu thay đổi</button>');$('#gSave').onclick=()=>{if(giver)saveGiver();if(qlEdit)saveContent();closeMd();rerender();toast('Đã lưu – trợ giảng thấy thông tin mới')}}
 }
 
 function seriesModal(k){
@@ -1637,7 +1647,7 @@ function seriesModal(k){
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tạo lịch cố định</button></div>`);
   bindSess();$('#m_addS').onclick=()=>{$('#m_sess').insertAdjacentHTML('beforeend',sessRow({thu:'T2',bd:'18:10',kt:'19:40'}));bindSess()};$('#x').onclick=closeMd;
   $('#ok').onclick=()=>{const lich=$$('#m_sess .sess').map(r=>({thu:r.querySelector('.s1').value,bd:r.querySelector('.s2').value,kt:r.querySelector('.s3').value}));
-    const sr=addSeries({ten:$('#s_ten').value||k.ten,lam:$('#s_lam').value,giao:ME(),lich,tu:addD(day0(d),1),den:new Date($('#s_den').value+'T23:59'),skip:d,noidung:k.noidung});if(!sr)return;k.series=sr.id;
+    const sr=addSeries({ten:$('#s_ten').value||k.ten,lam:$('#s_lam').value,giao:ME(),lich,tu:addD(day0(d),1),den:new Date($('#s_den').value+'T23:59'),skip:d,noidung:k.noidung,vdTruoc:k.vdTruoc});if(!sr)return;k.series=sr.id;
     const n=S.kem.filter(x=>x.series===sr.id).length-1;closeMd();rerender();toast(`Đã tạo lịch cố định – sinh ${n} buổi kèm`)};
 }
 const KM={kemhs:{q:'',st:'',dn:''},kemnhom:{q:'',st:'',dn:''}};
@@ -1674,6 +1684,7 @@ function newKem(type,pre){
    <div class="fld full"><span>Nguồn tạo ca <span style="color:var(--bad)">*</span> <span style="font-weight:400">bắt buộc chọn</span></span>${nguonSeg('n_ng','',false)}</div>
    <div class="fld full"><span>Mục tiêu <span style="color:var(--bad)">*</span> <span style="font-weight:400">bắt buộc chọn 1</span></span>${mucSeg('n_mt','',false)}</div>
    <label class="fld full">Nội dung kèm <span>(không bắt buộc)</span><textarea class="f" id="n_nd" rows="2" placeholder="VD: Ôn phương trình sóng – 3 dạng bài; chữa đề KT 15p"></textarea></label>
+   <label class="fld full">Vấn đề trước khi kèm <span>(không bắt buộc)</span><textarea class="f" id="n_v1" rows="2" placeholder="Học sinh đang vướng gì, vì sao cần kèm"></textarea></label>
    ${nhom?`<label class="full row" style="flex-direction:row;gap:8px;align-items:center"><span class="sw"><input type="checkbox" id="n_fix"><span></span></span>Lặp lại theo lịch cố định hằng tuần</label>
    <label id="n_denW" style="display:none">Áp dụng đến ngày<input class="f" id="n_den" type="date" value="2026-12-31"></label>`:''}
    <div class="full muted" style="font-weight:400;font-size:12.5px"><span id="n_due"></span>. Trợ giảng thấy việc ngay trên điện thoại.</div></div>
@@ -1704,9 +1715,9 @@ function newKem(type,pre){
     {const e=scopeErr(lam,kemJob(type,hs.length,hinh));if(e){toast(e);return}}
     if(!warnGate(levelWarn(type,lam,hs.length,hinh),$('#ok')))return;
     const ten=nhom?($('#n_ten').value||'Kèm nhóm'):'';
-    const noidung=$('#n_nd').value.trim();
+    const noidung=$('#n_nd').value.trim(),vdTruoc=$('#n_v1').value.trim();
     if(nhom&&$('#n_fix').checked){
-      const sr=addSeries({ten,lam,giao:ME(),lich:[{thu:thuOf(d),bd,kt}],tu:d,den:new Date($('#n_den').value+'T23:59'),hinh,noidung});
+      const sr=addSeries({ten,lam,giao:ME(),lich:[{thu:thuOf(d),bd,kt}],tu:d,den:new Date($('#n_den').value+'T23:59'),hinh,noidung,vdTruoc});
       if(!sr)return;
       const jobs=S.kem.filter(x=>x.series===sr.id);
       jobs.forEach(x=>x.hs=hs.map(h=>({...h})));
@@ -1715,7 +1726,7 @@ function newKem(type,pre){
       if($('#v-kem-nhom'))rerender();else render();
       toast(`Đã tạo lịch cố định ${thuOf(d)} ${bd} – sinh ${jobs.length} buổi`);return
     }
-    const k={id:nid('kn'),type,ten:nhom?`${ten} (${fd(d)})`:'',lam,giao:ME(),date:d,bd,kt,han:hanTheoCa(d,bd,kt),hs,noidung,vdTruoc:'',daXuLy:'',tonTai:'',state:null,hinh,nguon,muc,parsed:true};if(!nhom)k.ten=kemTitle(k);
+    const k={id:nid('kn'),type,ten:nhom?`${ten} (${fd(d)})`:'',lam,giao:ME(),date:d,bd,kt,han:hanTheoCa(d,bd,kt),hs,noidung,vdTruoc,daXuLy:'',tonTai:'',state:null,hinh,nguon,muc,parsed:true};if(!nhom)k.ten=kemTitle(k);
     S.kem.unshift(k);
     if(!nhom){const bl=[];draft.forEach(h=>{if(!h.ten||!(h.bu||[]).length)return;const B=buItems(h,null);if(!B)return;h.bu.forEach(i=>{const x=B.L.find(y=>y.i===i);if(!x)return;buLink(B,i,k.id,true);bl.push(`${fd(x.d||NOW)} – ${baiName(x.bai)}`)})});if(bl.length&&!k.noidung)k.noidung='Học bù buổi nghỉ: '+bl.join('; ')}
     notify(lam,`Bạn được giao ${TYPE_NAME[type].toLowerCase()}: ${kemTitle(k)}.`,k);closeMd();rerender();toast('Đã giao việc cho '+lam)};
@@ -6720,6 +6731,13 @@ window.VLQR=function(text){var u=unescape(encodeURIComponent(text));var q=new M.
 /* ===== NÂNG CẤP 24/11/2026 (thầy Sơn) =====
    Mục tiêu ca kèm · ô chọn lớp/học sinh gõ để tìm · ảnh minh chứng kèm nhóm offline · bỏ nút Đóng (dùng ✕) · trạng thái lên đầu
    Đề KT trong trực lớp: nút đề PDF (Drive) + QR TNMaker · cột Quiz · hồ sơ học sinh 2 tab + gửi Zalo */
+const hmLopTxt=window.hmLopTxt=h=>{
+  const lop=(vao,dk,tam)=>vao?.cls||dk||(tam?tam+' · chưa chọn lớp':'');
+  return [lop(h.vao,h.lopDK,h.lopTam)||'—',lop(h.vao2,h.lopDK2,h.lopTam2)].filter(Boolean).join(' + ');
+};
+const hmConLop2=h=>!!(h.vao&&!h.vao2&&(h.lopDK2||h.lopTam2));
+const hmLopBadge=h=>h.lopTam&&!h.vao?' <span class="hm-st hm-w">Chưa chọn lớp</span>':
+  hmConLop2(h)?' <span class="hm-st hm-w">Còn lớp thứ 2</span>':'';
 (function(){try{
 const Q$=s=>document.querySelector(s),QA=s=>[...document.querySelectorAll(s)];
 const unacc=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/\s+/g,' ').trim();
@@ -6840,11 +6858,13 @@ function enh(sel){if(sel._cb||!sel.parentNode)return;sel._cb=1;
   const pick=v=>{sel.value=v;inp.value=cur();list.style.display='none';sel.dispatchEvent(new Event('change',{bubbles:true}))};
   const show=()=>{const q=unacc(inp.value===cur()?'':inp.value);const L=[...sel.options].filter(o=>o.value&&(!q||unacc(o.textContent).includes(q))).slice(0,80);
     const option=o=>`<div data-v="${esc(o.value)}" class="${o.selected?'on':''}">${esc(o.textContent)}</div>`;
-    if(sel.dataset.hmRegistration){
+    if(sel.dataset.hmRegistration||sel.id==='h_lop'){
+      const loose=L.filter(o=>o.parentElement===sel&&o.value!=='__manual');
+      const manual=[...sel.options].find(o=>o.value==='__manual');
       list.innerHTML=[...sel.querySelectorAll('optgroup')].map(group=>{
         const items=L.filter(o=>o.parentElement===group);
         return items.length?`<div class="muted"><b>${esc(group.label)}</b></div>`+items.map(option).join(''):'';
-      }).join('')+option([...sel.options].find(o=>o.value==='__manual'));
+      }).join('')+loose.map(option).join('')+(manual?option(manual):'')||'<div class="muted">Không thấy – gõ tên khác</div>';
     }else list.innerHTML=L.map(option).join('')||'<div class="muted">Không thấy – gõ tên khác</div>';
     list.style.display='block'};
   inp.onfocus=()=>{inp.select();show()};inp.oninput=show;
@@ -7252,7 +7272,7 @@ const isTSd=()=>hasR('Trưởng phòng tuyển sinh')||hasR('Nhân viên tuyển
 const isAdm=()=>{try{return isTop()||isAdmin()}catch(e){return false}};
 const isTSOnly=()=>isTSd()&&!isQLd()&&!isAdm();
 function hmBlockTS(){if(!isTSOnly())return false;toast('Phòng tuyển sinh chỉ có quyền xem');return true}
-window.isTSOnly=isTSOnly;window.isTSd=isTSd;window.isQLd=isQLd;
+window.isTSOnly=isTSOnly;window.isTSd=isTSd;window.isQLd=isQLd;window.isTPQL=isTPQL;
 {const st5=document.createElement('style');st5.textContent=`
 .hm-t td,.hm-t th{vertical-align:top;font-size:13px}.hm-t th{white-space:nowrap}.hm-t td:nth-child(2){min-width:150px}.hm-t td:nth-child(5){min-width:120px}.hm-t td small{display:block;color:var(--muted,#777);font-size:12px}
 .hm-st{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
@@ -7272,7 +7292,7 @@ const pDMY=s=>{const m=String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);retu
 const dk=d=>d?new Date(d):null;
 /* ---- dữ liệu mẫu (tên giả) ---- */
 if(!Array.isArray(S.hsMoi))S.hsMoi=[];
-S.hsMoi.forEach(h=>{h.ngay=dk(h.ngay);if(h.vao)h.vao.date=dk(h.vao.date)});
+S.hsMoi.forEach(h=>{h.ngay=dk(h.ngay);if(h.vao)h.vao.date=dk(h.vao.date);if(h.vao2)h.vao2.date=dk(h.vao2.date)});
 /* ---- trạng thái vào lớp ---- */
 function hmSt(h){const so=h.vao&&S.so[h.vao.cls];const st=so&&so.st.find(x=>x.id===h.vao.stId);
   if(h.hocPhi==='Không học')return{k:'khong',t:'Không học',c:'hm-n'};
@@ -7304,6 +7324,23 @@ const hmVis=()=>{
   const list=hmScope();
   return hmViewAll()||isQLd()||isTSOnly()?list:list.filter(h=>h.pt===meNow());
 };
+const HM_MON={HS:'Hoá Sinh',VL:'Vật lý'};
+const hmTamList=(khoi,mon)=>[khoi+' ONL',String(khoi)].flatMap(lop=>mon.length?mon.map(m=>lop+' – '+HM_MON[m]):[lop]);
+const HM_LOP_TAM=['12 ONL','11 ONL','10 ONL','12','11','10',...[9,8,7,6].flatMap(k=>hmTamList(k,k===6?[]:['HS','VL']))];
+const hmKhoi=ten=>Number(String(ten||'').match(/\d+/)?.[0]);
+const hmCap2=k=>k>=6&&k<=9;
+const hmMon=c=>c?.ten.match(/^(HS|VL)(?=\s|\d)/i)?.[1].toUpperCase()||'';
+const hmTamMon=tam=>Object.keys(HM_MON).find(m=>tam?.endsWith(' – '+HM_MON[m]))||'';
+function hmKhopTam(c,tam){
+  if(!tam)return false;
+  const k=hmKhoi(tam),mon=hmTamMon(tam);
+  if((c.hinh==='Online')!==/\bONL\b/.test(tam))return false;
+  return hmCap2(k)?c.khoi==='KHTN'&&hmKhoi(c.ten)===k&&hmMon(c)===mon:String(c.khoi)===String(k);
+}
+const hmTamOptions=(L,tam)=>'<optgroup label="Chưa chọn được lớp">'+L.map(lop=>'<option value="'+hmTamValue(lop)+'" '+(lop===tam?'selected':'')+'>'+lop+' – chưa chọn được lớp</option>').join('')+'</optgroup>';
+const hmClassOptions=(C,cls)=>C.map(c=>'<option value="'+esc(c.ten)+'" '+(c.ten===cls?'selected':'')+'>'+esc(c.ten)+(c.gv?' – '+esc(short(c.gv)):'')+'</option>').join('');
+const hmLop2Button=(h,attr='')=>hmConLop2(h)&&!isTSOnly()&&hmCanAct(h)?'<button type="button" class="btn sm pri" '+attr+'>Chuyển vào lớp thứ 2</button>':'';
+const hmTamValue=lop=>'tam:'+lop;
 const hmCanAct=h=>h.pt===meNow()||isTPQL();
 window.hmScope=hmScope;window.hmVis=hmVis;window.hmSt=hmSt;window.hmSrcTS=hmSrcTS;window.hmNguonLoai=hmNguonLoai;window.hmOfSt=hmOfSt;
 /* ---- form thêm / sửa ---- */
@@ -7326,8 +7363,9 @@ function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{
   <div class="hf" style="margin-top:10px"><b style="font-size:12.5px;color:#555">Biết đến VLSN qua</b><div class="hck">${ck('kenh','online','Kênh online (FB, TikTok, Website, Group chat)',K.online)}${ck('kenh','quen','Người quen',K.quen)}<input class="f" id="h_quen" value="${V(K.quenTen)}" placeholder="tên người giới thiệu" style="max-width:220px;${K.quen?'':'display:none'}">${ck('kenh','khac','Khác',K.khac)}<input class="f" id="h_kk" value="${V(K.khacTxt)}" placeholder="ghi rõ kênh" style="max-width:220px;${K.khac?'':'display:none'}"></div></div>
   <div class="hsec">🏫 2. Đăng ký lớp học</div>
   <label class="fld full" style="display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:#555">Nội dung đang học trên trường<input class="f" id="h_nd" value="${V(h.ndTruong)}" placeholder="VD: chương Động lực học – định luật Newton"></label>
-  <div class="hg hg2" style="margin-top:8px"><label>Lớp đăng ký *<select class="f h-lop" id="h_lop"><option value="">— chọn lớp —</option>${C.map(c=>`<option value="${esc(c.ten)}" ${c.ten===h.lopDK?'selected':''}>${esc(c.ten)}${c.gv?' – '+esc(short(c.gv)):''}</option>`).join('')}</select></label>
+  <div class="hg hg2" style="margin-top:8px"><label>Lớp đăng ký *<select class="f h-lop" id="h_lop"><option value="">— chọn lớp —</option>${hmTamOptions(h.lopTam==='9'?[...HM_LOP_TAM,h.lopTam]:HM_LOP_TAM,h.lopTam)}<optgroup label="Lớp đang mở">${hmClassOptions(C,h.lopTam?'':h.lopDK)}</optgroup></select></label>
    <label>Cơ sở<select class="f" id="h_cs">${['','Bách Khoa','Xã Đàn','Nguyên Hồng','Online'].map(x=>`<option ${x===(h.coso||'')?'selected':''} value="${x}">${x||'—'}</option>`).join('')}</select></label></div>
+  <div id="h_lop2w" hidden style="margin-top:8px"><div class="hg"><label>Lớp thứ 2 (môn còn lại)<select class="f" id="h_lop2"></select></label></div></div>
   <div class="muted" id="h_lich" style="font-size:12.5px;margin-top:4px"></div>
   <div class="hsw" style="margin-top:8px"><label class="sw"><input type="checkbox" id="h_gs" ${G.on?'checked':''}><span></span></label><b>Cần học gia sư</b><span id="h_gsw" style="display:${G.on?'flex':'none'};gap:8px;flex:1;flex-wrap:wrap"><input class="f" id="h_gsn" value="${V(G.soCa)}" placeholder="Số ca" style="width:90px"><input class="f" id="h_gsg" value="${V(G.gc)}" placeholder="Ghi chú gia sư" style="flex:1;min-width:160px"></span></div>
   <div class="hsec">🎓 3. Trình độ hiện tại</div>
@@ -7337,15 +7375,33 @@ function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{
   ${ts?(isNew?'':`<div class="hsec">🗂 Nguồn</div><div class="hg hg3"><label>Nguồn<input class="f" value="${V(h.nguon||hmNguonLoai(h))}" disabled></label><label>Nhân viên sale<input class="f" value="${V(h.sale||h.addedBy)}" disabled></label></div>`):`<div class="hsec">🗂 Quản lý</div><div class="hg hg3"><label>Nhân viên phụ trách<select class="f" id="h_pt" ${isTPQL()?'':'disabled'}><option value="">— chờ nhận ca —</option>${qlStaffPQ().map(n=>`<option ${n===h.pt?'selected':''}>${esc(n)}</option>`).join('')}</select></label>${(h.addedDept==='TS'||h.sale)?`<label>Sale phụ trách<input class="f" value="${V(h.sale)}" disabled></label>`:''}<label>Tình trạng học phí<select class="f" id="h_hp">${['','Đã báo HP','Hoàn thành HP','Không học'].map(x=>`<option ${x===(h.hocPhi||'')?'selected':''} value="${x}">${x||'—'}</option>`).join('')}</select></label>
    <label>Nguồn<select class="f" id="h_ngl" ${(isQLd()||isAdm())?'':'disabled'}><option value="">— chọn nguồn —</option>${NG_LOAI.map(([k])=>`<option ${k===ngLoaiOf(h)?'selected':''}>${k}</option>`).join('')}${!ngLoaiOf(h)&&h.nguon?`<option value="" selected disabled>(cũ) ${V(h.nguon)}</option>`:''}</select></label><label id="h_ngnW" style="${ngGhiLab(ngLoaiOf(h))?'':'display:none'}"><span id="h_ngnL">${ngGhiLab(ngLoaiOf(h))||'Ghi chú'}</span><input class="f" id="h_ngn" value="${V(h.nguonGhi)}" ${(isQLd()||isAdm())?'':'disabled'}></label><label style="grid-column:span 2">Note sau khi xử lý<input class="f" id="h_note" value="${V(h.note)}"></label></div>`}
   ${!isNew?hmKemHistory(h):''}
+  ${!isNew?hmLop2Button(h,'id="h_vao2"'):''}
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="x">${tsReadOnly?"Đóng":"Hủy"}</button>${!isNew&&!tsReadOnly&&(isAdm()||isTPQL())?'<button class="btn danger" id="h_del">Xóa</button>':''}${tsReadOnly?'':`<button class="btn pri" id="ok">${isNew?'Thêm học sinh':'Lưu'}</button>`}</div>`);
   Q$('#md').classList.add('wide');
   bindItems(Q$('#md'));
   if(ro){Q$('#md').querySelectorAll('input,select,textarea,[data-ck],[data-fx]').forEach(e=>{e.disabled=true});Q$('#md').querySelectorAll('label.btn').forEach(e=>{e.style.display='none'});const okb=Q$('#ok');if(okb)okb.style.display='none';const hd=Q$('#md h3');if(hd)hd.insertAdjacentHTML('beforeend',' <span class="chip">Chỉ xem</span>')}
   const files=[...((h.kq&&h.kq.files)||[])];
   const drawF=()=>{Q$('#h_files').innerHTML=files.map((f,i)=>`<span class="chip">${/^image/.test(f.type)?'🖼':'📄'} <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a>${tsReadOnly?'':` <button type="button" data-fx="${i}" style="border:none;background:none;color:#B3261E;cursor:pointer" aria-label="Xóa file">✕</button>`}</span>`).join('');Q$('#h_files').querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{files.splice(+b.dataset.fx,1);drawF()})};drawF();
-  const lich=()=>{const c=classes().find(x=>x.ten===Q$('#h_lop').value);Q$('#h_lich').textContent=c?`📅 Lịch lớp: ${(c.lich||[]).map(l=>`${l.thu} ${l.bd}–${l.kt}`).join(' · ')||'chưa có'} · GV ${c.gv?short(c.gv):'—'}`:'';if(c&&!tsReadOnly&&Q$('#h_cs')&&!Q$('#h_cs').dataset.touched){Q$('#h_cs').value=c.hinh==='Online'?'Online':(c.coso||'')}};lich();
+  const lop2=Q$('#h_lop2'),lop2w=Q$('#h_lop2w');
+  let chon2=h.lopTam2?hmTamValue(h.lopTam2):h.lopDK2;
+  const lich=()=>{const value=Q$('#h_lop').value,c=C.find(x=>x.ten===value);
+    const tam=value.startsWith('tam:')?value.slice(4):'';
+    const k=hmKhoi(tam||c?.ten),mon=tam?hmTamMon(tam):hmMon(c);
+    lop2w.hidden=!(hmCap2(k)&&(tam||c?.khoi==='KHTN'));
+    lop2.innerHTML='<option value="">— không chọn —</option>';
+    if(!lop2w.hidden){
+      const mon2=['HS','VL'].filter(m=>m!==mon);
+      const L=C.filter(x=>x.khoi==='KHTN'&&hmCap2(hmKhoi(x.ten))&&mon2.includes(hmMon(x)));
+      L.sort((a,b)=>Number(hmKhoi(b.ten)===k)-Number(hmKhoi(a.ten)===k));
+      lop2.insertAdjacentHTML('beforeend','<optgroup label="Lớp đang mở">'+hmClassOptions(L,'')+'</optgroup>'+hmTamOptions(hmTamList(k,mon2)));
+      if([...lop2.options].some(o=>o.value===chon2))lop2.value=chon2;
+    }
+    chon2=lop2.value;
+    Q$('#h_lich').textContent=c?`📅 Lịch lớp: ${(c.lich||[]).map(l=>`${l.thu} ${l.bd}–${l.kt}`).join(' · ')||'chưa có'} · GV ${c.gv?short(c.gv):'—'}`:'';if(c&&!tsReadOnly&&Q$('#h_cs')&&!Q$('#h_cs').dataset.touched){Q$('#h_cs').value=c.hinh==='Online'?'Online':(c.coso||'')}else if(!tsReadOnly&&!Q$('#h_cs').value&&/\bONL\b/.test(tam)){Q$('#h_cs').value='Online'}};lich();
   Q$('#x').onclick=closeMd;
   if(tsReadOnly)return;
+  if(Q$('#h_vao2'))Q$('#h_vao2').onclick=()=>hmVao(h);
+  lop2.onchange=()=>{chon2=lop2.value};
   Q$('#h_lop').addEventListener('change',lich);Q$('#h_cs').addEventListener('change',e=>e.target.dataset.touched=1);
   Q$('#h_gs').onchange=e=>{Q$('#h_gsw').style.display=e.target.checked?'flex':'none'};
   if(Q$('#h_ngl'))Q$('#h_ngl').onchange=e=>{const l=ngGhiLab(e.target.value);Q$('#h_ngnW').style.display=l?'':'none';if(l){Q$('#h_ngnL').textContent=l;Q$('#h_ngn').placeholder=l}};
@@ -7356,20 +7412,25 @@ function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{
   Q$('#h_file').onchange=async e=>{const L=[...e.target.files];e.target.value='';for(const f of L){const it={name:f.name,type:f.type,url:URL.createObjectURL(f)};files.push(it);try{keepImg(f,'kiem-tra-dau-vao-'+(Q$('#h_ten').value||'hs')).then(u=>{it.url=u;drawF()}).catch(()=>{})}catch(_){}}drawF();
     const img=L.find(f=>/^image\//.test(f.type));const st=Q$('#h_ai');if(!img){st.textContent='AI chỉ đọc được ảnh – file PDF / Word đã lưu, nhận xét nhập tay.';return}
     st.textContent='🤖 AI đang đọc bài kiểm tra đầu vào…';
-    try{const r=await askAI(`Đây là ảnh bài kiểm tra đầu vào môn Vật lý của một học sinh mới tại trung tâm Vật Lý Siêu Nhẩm${Q$('#h_lop').value?' (đăng ký lớp '+Q$('#h_lop').value+')':''}.
+    try{const r=await askAI(`Đây là ảnh bài kiểm tra đầu vào môn Vật lý của một học sinh mới tại trung tâm Vật Lý Siêu Nhẩm${Q$('#h_lop').value?' (đăng ký lớp '+Q$('#h_lop').selectedOptions[0].textContent+')':''}.
 Đọc bài làm (kể cả chữ viết tay, phần giáo viên chấm nếu có) rồi trả về JSON: {"diem":"điểm nếu thấy trên bài, không thấy thì để trống","nx":"nhận xét 3–5 câu bằng tiếng Việt gửi phụ huynh: phần con làm tốt, phần còn hổng kiến thức (nêu cụ thể chủ đề), đề xuất lộ trình / lớp phù hợp. Gọi học sinh là con, giọng ấm áp, không bịa điểm."}`,img);
       if(r){if(r.nx)Q$('#h_nx').value=String(r.nx).trim();if(r.diem&&!Q$('#h_dv').value)Q$('#h_dv').value=r.diem;st.textContent='🤖 AI đã viết nhận xét – đọc lại và sửa nếu cần.'}}catch(err){st.textContent='⚠ '+(typeof aiErr==='function'?aiErr(err):'AI chưa đọc được ảnh')+' – nhập nhận xét tay.'}};
   if(Q$('#h_del'))Q$('#h_del').onclick=()=>{if(hmBlockTS()||!confirm('Xóa học sinh '+(h.ten||'')+' khỏi danh sách học sinh mới?'))return;S.hsMoi=S.hsMoi.filter(x=>x!==h);schedP();closeMd();rerender();toast('Đã xóa')};
   Q$('#ok').onclick=()=>{if(hmBlockTS())return;if(ro)return;const g=id=>{const e=Q$('#'+id);return e?e.value.trim():''};const ten=g('h_ten');if(!ten){toast('Nhập họ và tên học sinh');Q$('#h_ten').focus();return}
-    if(!g('h_lop')){toast('Chọn lớp đăng ký');return}if(!g('h_sp')&&!g('h_sdt')){toast('Nhập SĐT phụ huynh hoặc học sinh để liên hệ');Q$('#h_sp').focus();return}
+    const lop=g('h_lop'),lopTam=lop.startsWith('tam:')?lop.slice(4):'';
+    const lopHai=g('h_lop2'),lopTam2=lopHai.startsWith('tam:')?lopHai.slice(4):'';
+    if(!lop){toast('Chọn lớp đăng ký');return}if(!g('h_sp')&&!g('h_sdt')){toast('Nhập SĐT phụ huynh hoặc học sinh để liên hệ');Q$('#h_sp').focus();return}
     const cc=g('h_cc').replace(/\s/g,'');if(cc&&!/^\d{12}$/.test(cc)){toast('Số căn cước công dân phải gồm 12 chữ số');return}
     const on=(gr,k)=>!!Q$('#md').querySelector(`[data-ck="${gr}"][data-k="${k}"].on`);const me=meNow();
-    Object.assign(h,{ten,ngay:new Date(g('h_dk')+'T00:00'),lopDK:g('h_lop'),coso:g('h_cs'),ndTruong:g('h_nd'),khoi:g('h_kh'),mtDiem:g('h_md'),mtTruong:g('h_mtr'),
+    Object.assign(h,{ten,ngay:new Date(g('h_dk')+'T00:00'),lopDK:lopTam?'':lop,coso:g('h_cs')||(/\bONL\b/.test(lopTam)?'Online':''),ndTruong:g('h_nd'),khoi:g('h_kh'),mtDiem:g('h_md'),mtTruong:g('h_mtr'),
       info:{...I,sdt:g('h_sdt'),truong:g('h_tr'),...(Q$('#h_cc')?{cccd:cc}:{}),ph:g('h_ph'),qh:g('h_qh'),ngheNghiep:g('h_nn'),sdtPh:g('h_sp'),nsPh:g('h_nsph'),...(Q$('#h_dc')?{diaChi:g('h_dc')}:{})},
       mt:Object.fromEntries([...Q$('#md').querySelectorAll('[data-mt]')].map(e=>[e.dataset.mt,e.value.trim()]).concat([['kTxt',g('h_mtk')]])),
       mon:['chua','toan','hoa','anh','khac'].filter(k=>on('mon',k)),monKhac:g('h_monk'),
       kenh:{online:on('kenh','online'),quen:on('kenh','quen'),quenTen:g('h_quen'),khac:on('kenh','khac'),khacTxt:g('h_kk')},
       giaSu:{on:Q$('#h_gs').checked,soCa:g('h_gsn'),gc:g('h_gsg')},kq:{diem:g('h_dv'),files,nx:g('h_nx')}});
+    if(lopTam)h.lopTam=lopTam;else delete h.lopTam;
+    if(lopTam2)h.lopTam2=lopTam2;else delete h.lopTam2;
+    if(lopHai&&!lopTam2)h.lopDK2=lopHai;else delete h.lopDK2;
     if(Q$('#h_hp'))h.hocPhi=g('h_hp');if(Q$('#h_note'))h.note=g('h_note');if(Q$('#h_pt')&&isTPQL())h.pt=Q$('#h_pt').value;
     if(isNew){h.addedBy=me;h.addedDept=isTSd()&&!isQLd()?'TS':isQLd()?'QL':'';if(h.addedDept==='TS'){h.nguon='Phòng tuyển sinh';h.sale=me;h.pt=''}else{if(isQLd())h.pt=me;}S.hsMoi.unshift(h)}
     if(Q$('#h_ngl')&&!Q$('#h_ngl').disabled&&Q$('#h_ngl').value){h.nguonLoai=Q$('#h_ngl').value;h.nguonGhi=ngGhiLab(h.nguonLoai)?g('h_ngn'):'';h.nguon=h.nguonLoai+(h.nguonGhi?': '+h.nguonGhi:'')}
@@ -7384,32 +7445,90 @@ const qlStaffPQ=()=>STAFF.filter(x=>(x.vt||[]).some(v=>v==='Nhân sự quản l�
 window.hmForm=hmForm;
 /* ---- chuyển vào lớp ---- */
 function nextSess(c,from){try{return(typeof clsSess==='function'?clsSess(c):[]).filter(s=>day0(s.date)>=day0(from)).sort((a,b)=>a.date-b.date)[0]?.date||null}catch(e){return null}}
-function hmVao(h){if(hmBlockTS())return;const C=classes().filter(c=>S.so&&S.so[c.ten]);const c0=C.find(c=>c.ten===h.lopDK)||C[0];
-  openMd(`<h3>Chuyển vào lớp – ${esc(h.ten)}</h3><div class="fm"><label>Lớp<select class="f h-lop" id="v_c">${C.map(c=>`<option ${c===c0?'selected':''} value="${esc(c.ten)}">${esc(c.ten)}${c.gv?' – '+esc(short(c.gv)):''}</option>`).join('')}</select></label></div><div style="margin-top:8px"><div style="font-weight:600;font-size:13.5px;margin-bottom:6px">Buổi bắt đầu học</div><div id="v_s" class="row" style="gap:6px;flex-wrap:wrap"></div>
-   <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="muted" style="font-size:12.5px">hoặc chọn ngày khác</span><input class="f" type="date" id="v_d" style="max-width:170px"></div></div>
-   <div class="muted" id="v_l" style="font-size:12.5px;margin-top:6px"></div><div class="muted" style="font-size:12.5px;margin-top:4px">“Ngày vào lớp” chính thức là buổi đầu tiên trợ giảng điểm danh có tên học sinh (từ buổi đã chọn trở đi).</div><div class="muted" style="font-size:12.5px;margin-top:6px">Học sinh được thêm vào danh sách lớp và sổ theo dõi, cấp mã HS ngay. Trợ giảng điểm danh buổi đầu tiên thì danh sách tự ghi "Đã vào lớp".</div>
-   <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Chuyển vào lớp</button></div>`);
+function hmVao(h){
+  if(hmBlockTS())return;
+  const C=classes().filter(c=>S.so&&S.so[c.ten]);
+  const first=!h.vao,second=!h.vao2&&!!(h.lopDK2||h.lopTam2);
+  if(!first&&!second)return;
+  const section=(suffix,label,options,selected)=>`<div class="fm"><label>${label}<select class="f h-lop" id="v_c${suffix}"><option value="">— chọn lớp —</option>${hmClassOptions(options,selected?.ten)}</select></label></div>
+    <div style="margin-top:8px"><div style="font-weight:600;font-size:13.5px;margin-bottom:6px">Buổi bắt đầu học</div><div id="v_s${suffix}" class="row" style="gap:6px;flex-wrap:wrap"></div>
+    <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="muted" style="font-size:12.5px">hoặc chọn ngày khác</span><input class="f" type="date" id="v_d${suffix}" style="max-width:170px"></div></div>
+    <div class="muted" id="v_l${suffix}" style="font-size:12.5px;margin-top:6px"></div>`;
+  const c0=C.find(c=>hmKhopTam(c,h.lopTam))||C.find(c=>c.ten===h.lopDK)||(!hmCap2(hmKhoi(h.lopTam))?C[0]:null);
+  const c2=C.find(c=>c.ten===h.lopDK2)||C.find(c=>hmKhopTam(c,h.lopTam2));
+  const mon2=hmTamMon(h.lopTam2)||hmMon(c2);
+  const C2=C.filter(c=>c.ten!==h.vao?.cls&&c.khoi==='KHTN'&&hmCap2(hmKhoi(c.ten))&&hmMon(c)&&(!mon2||hmMon(c)===mon2));
+  openMd(`<h3>${first?'Chuyển vào lớp':'Chuyển vào lớp thứ 2'} – ${esc(h.ten)}</h3>
+    ${first?section('','Lớp',C,c0):''}
+    ${first&&second?'<label class="row" style="gap:6px;margin-top:12px"><input type="checkbox" id="v_both" checked> Chuyển vào cả lớp thứ 2</label>':''}
+    ${second?'<div id="v_second" style="margin-top:8px">'+section('2','Lớp thứ 2',C2,c2)+'</div>':''}
+    <div class="muted" style="font-size:12.5px;margin-top:4px">“Ngày vào lớp” chính thức là buổi đầu tiên trợ giảng điểm danh có tên học sinh (từ buổi đã chọn trở đi).</div><div class="muted" style="font-size:12.5px;margin-top:6px">Học sinh được thêm vào danh sách lớp và sổ theo dõi, cấp mã HS ngay. Trợ giảng điểm danh buổi đầu tiên thì danh sách tự ghi "Đã vào lớp".</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${first?'Chuyển vào lớp':'Chuyển vào lớp thứ 2'}</button></div>`);
   const TH=['CN','T2','T3','T4','T5','T6','T7'];const hm=d=>{const x=new Date(d);return x.getHours()||x.getMinutes()?` ${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`:''};
-  const pick=v=>{Q$('#v_d').value=v;document.querySelectorAll('#v_s [data-vs]').forEach(b=>b.classList.toggle('pri',b.dataset.vs===v))};
-  const upd=()=>{const c=classes().find(x=>x.ten===Q$('#v_c').value);let L=[];try{L=(typeof clsSess==='function'?clsSess(c):[]).filter(s=>day0(s.date)>=day0(NOW)).sort((a,b)=>a.date-b.date)}catch(e){}
-    try{const W={CN:0,T2:1,T3:2,T4:3,T5:4,T6:5,T7:6};for(let k=0;k<35;k++){const d=addD(day0(NOW),k);(c&&c.lich||[]).forEach(l=>{const w=W[String(l.thu).replace(/^Thứ\s*/i,'T').replace(/^Chủ nhật$/i,'CN')];if(w===d.getDay()){const[hh,mm]=String(l.bd||'0:0').split(':').map(Number);const x=new Date(d);x.setHours(hh||0,mm||0);L.push({date:x})}})}}catch(e){}
-    L.sort((a,b)=>new Date(a.date)-new Date(b.date));
-    const seen=new Set();L=L.filter(s=>{const k=iso(s.date);if(seen.has(k))return false;seen.add(k);return true}).slice(0,6);
-    Q$('#v_s').innerHTML=L.map((s,i)=>{const d=new Date(s.date);return `<button type="button" class="btn sm" data-vs="${iso(d)}" style="text-align:left;line-height:1.25"><b>${TH[d.getDay()]} ${fd(d)}</b>${hm(d)}${i===0?'<br><small>buổi gần nhất</small>':''}</button>`}).join('')||'<span class="muted" style="font-size:12.5px">Lớp chưa có lịch buổi học sắp tới – chọn ngày bên dưới.</span>';
-    document.querySelectorAll('#v_s [data-vs]').forEach(b=>b.onclick=()=>pick(b.dataset.vs));pick(L[0]?iso(new Date(L[0].date)):iso(NOW));
-    Q$('#v_l').textContent=c?`📅 Lịch lớp: ${(c.lich||[]).map(l=>`${l.thu} ${l.bd}–${l.kt}`).join(' · ')||'chưa có'} · GV ${c.gv?short(c.gv):'—'}`:''};
-  upd();Q$('#v_c').onchange=upd;Q$('#v_d').onchange=()=>pick(Q$('#v_d').value);
+  const bindSessions=suffix=>{
+    const field=id=>Q$('#v_'+id+suffix);
+    const pick=v=>{field('d').value=v;field('s').querySelectorAll('[data-vs]').forEach(b=>b.classList.toggle('pri',b.dataset.vs===v))};
+    const upd=()=>{const c=classes().find(x=>x.ten===field('c').value);let L=[];try{L=(typeof clsSess==='function'?clsSess(c):[]).filter(s=>day0(s.date)>=day0(NOW)).sort((a,b)=>a.date-b.date)}catch(e){}
+      try{const W={CN:0,T2:1,T3:2,T4:3,T5:4,T6:5,T7:6};for(let k=0;k<35;k++){const d=addD(day0(NOW),k);(c&&c.lich||[]).forEach(l=>{const w=W[String(l.thu).replace(/^Thứ\s*/i,'T').replace(/^Chủ nhật$/i,'CN')];if(w===d.getDay()){const[hh,mm]=String(l.bd||'0:0').split(':').map(Number);const x=new Date(d);x.setHours(hh||0,mm||0);L.push({date:x})}})}}catch(e){}
+      L.sort((a,b)=>new Date(a.date)-new Date(b.date));
+      const seen=new Set();L=L.filter(s=>{const k=iso(s.date);if(seen.has(k))return false;seen.add(k);return true}).slice(0,6);
+      field('s').innerHTML=L.map((s,i)=>{const d=new Date(s.date);return `<button type="button" class="btn sm" data-vs="${iso(d)}" style="text-align:left;line-height:1.25"><b>${TH[d.getDay()]} ${fd(d)}</b>${hm(d)}${i===0?'<br><small>buổi gần nhất</small>':''}</button>`}).join('')||'<span class="muted" style="font-size:12.5px">Lớp chưa có lịch buổi học sắp tới – chọn ngày bên dưới.</span>';
+      field('s').querySelectorAll('[data-vs]').forEach(b=>b.onclick=()=>pick(b.dataset.vs));pick(L[0]?iso(new Date(L[0].date)):iso(NOW));
+      field('l').textContent=c?`📅 Lịch lớp: ${(c.lich||[]).map(l=>`${l.thu} ${l.bd}–${l.kt}`).join(' · ')||'chưa có'} · GV ${c.gv?short(c.gv):'—'}`:''};
+    upd();field('c').onchange=upd;field('d').onchange=()=>pick(field('d').value);
+  };
+  if(first)bindSessions('');
+  if(second)bindSessions('2');
+  const both=Q$('#v_both');
+  if(both)both.onchange=()=>{Q$('#v_second').hidden=!both.checked};
   Q$('#x').onclick=closeMd;
-  Q$('#ok').onclick=()=>{if(hmBlockTS())return;const cls=Q$('#v_c').value,so=S.so[cls];if(!so)return;const d=new Date(Q$('#v_d').value+'T00:00');const proto=so.st[0]||{};
-    const blank=v=>Array.isArray(v)?v.map(blank):v&&typeof v==='object'&&!(v instanceof Date)?Object.fromEntries(Object.keys(v).map(k=>[k,typeof v[k]==='boolean'?false:typeof v[k]==='number'?0:blank(v[k])])):typeof v==='string'?'':v;
-    const st=blank(JSON.parse(JSON.stringify(proto)));const mx=Math.max(0,...so.st.map(x=>parseInt(String(x.ma||'').replace(/\D/g,''),10)).filter(n=>!isNaN(n)));
-    const parts=h.ten.trim().split(/\s+/);Object.assign(st,{id:'hm-'+h.id,ma:String(mx+1).padStart(2,'0'),ho:parts.slice(0,-1).join(' '),ten:parts.slice(-1)[0],vao:VN(d),lopHist:[],hb:{},ly:{},truong:h.info.truong||'',sdt:h.info.sdt||'',ph:h.info.ph||'',qh:h.info.qh||'',sdtPh:h.info.sdtPh||'',ngheNghiep:h.info.ngheNghiep||'',nsPh:h.info.nsPh||'',nguon:h.nguon||'',cccd:h.info.cccd||'',ngayDK:VN(h.ngay),note:''});
-    delete st.notes;delete st.nxTong;so.st.push(st);h.vao={cls,date:d,stId:st.id};h.lopDK=cls;schedP();closeMd();rerender();toast(`Đã chuyển ${h.ten} vào lớp ${cls} – mã ${st.ma}. Ngày vào lớp sẽ chốt khi trợ giảng điểm danh buổi đầu.`)}}
-function hmUndo(h){if(hmBlockTS())return;const so=S.so[h.vao.cls];if(so){const st=so.st.find(x=>x.id===h.vao.stId);if(st&&(st.att||[]).some(a=>a&&a!=='cu')){toast('Học sinh đã được điểm danh – không hoàn tác được');return}so.st=so.st.filter(x=>x.id!==h.vao.stId)}delete h.vao;schedP();rerender();toast('Đã hoàn tác – gỡ học sinh khỏi lớp')}
+  Q$('#ok').onclick=()=>{
+    if(hmBlockTS())return;
+    const plans=[];
+    for(const suffix of [ ...(first?['']:[]), ...(second&&(!both||both.checked)?['2']:[]) ]){
+      const cls=Q$('#v_c'+suffix).value,so=S.so[cls],date=Q$('#v_d'+suffix);
+      const d=new Date(date.value+'T00:00');
+      if(!so){toast(suffix?'Chọn lớp thứ 2':'Chọn lớp');return}
+      if(!Number.isFinite(+d)){toast('Chọn buổi bắt đầu học');date.focus();return}
+      if(suffix){
+        const primary=C.find(c=>c.ten===(h.vao?.cls||plans[0]?.cls));
+        const secondary=C2.find(c=>c.ten===cls);
+        if(primary?.khoi!=='KHTN'||!hmCap2(hmKhoi(primary.ten))||!secondary||hmMon(primary)===hmMon(secondary)){
+          toast('Chọn hai lớp KHTN phù hợp cho Hoá Sinh và Vật lý');return;
+        }
+      }
+      plans.push({suffix,cls,so,d});
+    }
+    const results=[];
+    for(const {suffix,cls,so,d} of plans){
+      const proto=so.st[0]||{};
+      const blank=v=>Array.isArray(v)?v.map(blank):v&&typeof v==='object'&&!(v instanceof Date)?Object.fromEntries(Object.keys(v).map(k=>[k,typeof v[k]==='boolean'?false:typeof v[k]==='number'?0:blank(v[k])])):typeof v==='string'?'':v;
+      const st=blank(JSON.parse(JSON.stringify(proto)));const mx=Math.max(0,...so.st.map(x=>parseInt(String(x.ma||'').replace(/\D/g,''),10)).filter(n=>!isNaN(n)));
+      const parts=h.ten.trim().split(/\s+/);Object.assign(st,{id:'hm-'+h.id,ma:String(mx+1).padStart(2,'0'),ho:parts.slice(0,-1).join(' '),ten:parts.slice(-1)[0],vao:VN(d),lopHist:[],hb:{},ly:{},truong:h.info.truong||'',sdt:h.info.sdt||'',ph:h.info.ph||'',qh:h.info.qh||'',sdtPh:h.info.sdtPh||'',ngheNghiep:h.info.ngheNghiep||'',nsPh:h.info.nsPh||'',nguon:h.nguon||'',cccd:h.info.cccd||'',ngayDK:VN(h.ngay),note:''});
+      delete st.notes;delete st.nxTong;so.st.push(st);
+      h['vao'+suffix]={cls,date:d,stId:st.id};h['lopDK'+suffix]=cls;delete h['lopTam'+suffix];
+      results.push(cls+' – mã '+st.ma);
+    }
+    schedP();closeMd();rerender();toast('Đã chuyển '+h.ten+' vào lớp '+results.join(' + ')+'. Ngày vào lớp sẽ chốt khi trợ giảng điểm danh buổi đầu.');
+  };
+}
+
+function hmUndo(h){
+  if(hmBlockTS())return;
+  const entries=[h.vao,h.vao2].filter(Boolean);
+  if(entries.some(({cls,stId})=>S.so[cls]?.st.find(x=>x.id===stId)?.att?.some(a=>a&&a!=='cu'))){
+    toast('Học sinh đã được điểm danh – không hoàn tác được');return;
+  }
+  for(const {cls,stId} of entries){
+    const so=S.so[cls];
+    if(so)so.st=so.st.filter(x=>x.id!==stId);
+  }
+  delete h.vao;delete h.vao2;schedP();rerender();toast('Đã hoàn tác – gỡ học sinh khỏi lớp');
+}
 /* ---- trang danh sách học sinh mới ---- */
 const HMV={q:'',f:'',nv:''};
 VIEWS['hs-moi']=el=>{const me=meNow();const L0=hmVis().filter(h=>!el.__mine||h.pt===me);const q=unacc(HMV.q);const ts=isTSOnly();
-  let L=L0.filter(h=>!q||unacc(h.ten+' '+(h.info&&h.info.ph||'')+' '+(h.info&&h.info.sdtPh||'')+' '+(h.info&&h.info.sdt||'')+' '+(h.sale||'')+' '+(h.lopDK||'')).includes(q));
+  let L=L0.filter(h=>!q||unacc(h.ten+' '+(h.info&&h.info.ph||'')+' '+(h.info&&h.info.sdtPh||'')+' '+(h.info&&h.info.sdt||'')+' '+(h.sale||'')+' '+hmLopTxt(h)).includes(q));
   if(HMV.f&&(HMV.f!=='ton'||(!el.__mine&&(isQLd()||isAdm()))))L=L.filter(h=>HMV.f==='ton'?hmBacklog(h):hmSt(h).k===HMV.f);if(hmViewAll()&&HMV.nv)L=L.filter(h=>(h.pt||'')===(HMV.nv==='_'?'':HMV.nv));
   L=L.slice().sort((a,b)=>(b.ngay||0)-(a.ngay||0));const cnt=k=>L0.filter(h=>hmSt(h).k===k).length;
   const canAdd=isQLd()||isAdm();
@@ -7419,11 +7538,11 @@ VIEWS['hs-moi']=el=>{const me=meNow();const L0=hmVis().filter(h=>!el.__mine||h.p
     ${hmViewAll()?`<select class="f" id="hmNv" style="max-width:200px"><option value="">Mọi nhân viên</option><option value="_" ${HMV.nv==='_'?'selected':''}>Chưa ai nhận</option>${qlStaffPQ().map(n=>`<option ${n===HMV.nv?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}</div>
    <div class="card tw" style="padding:0"><table class="hm-t"><thead><tr><th>Ngày nhận</th><th>Học sinh</th><th>Lớp đăng ký</th><th>NV phụ trách</th><th>KT đầu vào</th><th>Phụ huynh</th><th>Ngày vào lớp</th><th>Xác nhận</th><th>Gia sư</th>${ts?'':'<th>Học phí</th>'}<th>Nguồn</th><th>Sale</th><th>Đối chiếu</th></tr></thead><tbody>
    ${L.map(h=>{const s=hmSt(h);const I=h.info||{};const vao=h.vao?(s.k==='vao'?`<b>Vào lớp ngày: ${fd(s.d)}</b>`:`<span class="muted">Dự kiến học từ ${fd(h.vao.date)}</span>`)+`<small>${esc(h.vao.cls)}${s.k!=='vao'&&!ts&&hmCanAct(h)?` · <button class="lnk2" data-hmu="${esc(h.id)}" style="color:#B3261E">hoàn tác</button>`:''}</small>`:(h.pt&&!ts&&s.k!=='khong'&&hmCanAct(h)?`<button class="btn sm pri" data-hmv="${esc(h.id)}">Chuyển vào lớp</button>`:'<span class="muted">—</span>');
-     return `<tr><td>${h.ngay?fd(h.ngay):'—'}</td><td><button class="lnk2" data-hme="${esc(h.id)}"><b>${esc(h.ten)}</b></button>${I.truong?`<small>${esc(I.truong)}</small>`:''}${I.sdt?`<small>HS: ${esc(I.sdt)}</small>`:''}</td><td><b>${esc(h.lopDK||'—')}</b><small>${esc(h.coso||'—')}</small></td>
+     return `<tr><td>${h.ngay?fd(h.ngay):'—'}</td><td><button class="lnk2" data-hme="${esc(h.id)}"><b>${esc(h.ten)}</b></button>${I.truong?`<small>${esc(I.truong)}</small>`:''}${I.sdt?`<small>HS: ${esc(I.sdt)}</small>`:''}</td><td><b>${esc(hmLopTxt(h))}</b>${hmLopBadge(h)}<small>${esc(h.coso||'—')}</small></td>
       <td>${h.pt?esc(short(h.pt)):(isQLd()||isAdm()?`<button class="btn sm" data-hmn="${esc(h.id)}">Nhận ca</button>`:'<span class="hm-st hm-w">chờ nhận</span>')}</td>
       <td>${h.kq&&h.kq.diem?`<b>${esc(h.kq.diem)}</b>`:'—'}${h.kq&&h.kq.files&&h.kq.files.length?`<small>📎 ${h.kq.files.length} file</small>`:''}${h.kq&&h.kq.nx?`<small title="${esc(h.kq.nx)}">💬 có nhận xét</small>`:''}</td>
       <td>${I.ph?`${I.qh?esc(I.qh)+' ':''}${esc(I.ph)}`:'—'}${I.ngheNghiep?`<small>${esc(I.ngheNghiep)}</small>`:''}${I.sdtPh?`<small>${esc(I.sdtPh)}</small>`:''}</td>
-      <td>${vao}</td><td><span class="hm-st ${s.c}">${esc(s.t)}</span></td><td>${h.giaSu&&h.giaSu.on?`<span class="hm-st hm-i">Có gia sư</span>${h.giaSu.soCa?`<small>${esc(h.giaSu.soCa)} ca</small>`:''}`:'—'}</td>
+      <td>${vao}${hmLop2Button(h,'data-hmv="'+esc(h.id)+'"')}</td><td><span class="hm-st ${s.c}">${esc(s.t)}</span></td><td>${h.giaSu&&h.giaSu.on?`<span class="hm-st hm-i">Có gia sư</span>${h.giaSu.soCa?`<small>${esc(h.giaSu.soCa)} ca</small>`:''}`:'—'}</td>
       ${ts?'':`<td><select class="f" data-hmp="${esc(h.id)}" ${h.pt&&!hmCanAct(h)?'disabled':''} style="font-size:12.5px;padding:3px 4px;min-width:110px">${['','Đã báo HP','Hoàn thành HP','Không học'].map(x=>`<option ${x===(h.hocPhi||'')?'selected':''} value="${x}">${x||'—'}</option>`).join('')}</select></td>`}
       <td><span class="hm-st hm-n">${esc(hmNguonLoai(h))}</span>${h.nguon?`<small>${esc(h.nguon)}</small>`:''}</td><td>${h.sale?esc(short(h.sale)):'—'}</td><td style="font-size:12.5px">${h.vao?(s.k==='vao'?'✓ Khớp sổ điểm danh – '+esc(h.vao.cls):s.k==='mat'?'✗ Không thấy tên trong sổ':'→ '+esc(h.vao.cls)+': chờ điểm danh'):(h.lopDK?'… Chưa chốt lớp':'—')}</td></tr>`}).join('')||`<tr><td colspan="14" class="muted" style="padding:14px">Chưa có học sinh.</td></tr>`}</tbody></table></div>`;
   const qi=Q$('#hmQ');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(()=>{HMV.q=qi.value;rerender();const n=Q$('#hmQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},300)};
@@ -7485,7 +7604,7 @@ try{const i=NAV.findIndex(n=>n[0]==='kiem-tra-cl');if(i>=0)NAV[i]=['kiem-tra-cl'
 if(typeof renderNav==='function'&&!renderNav._pq){const _rn=renderNav;window.renderNav=renderNav=function(){const r=_rn.apply(this,arguments);try{if(isTSd()&&!isQLd()&&!isAdm()&&![...document.querySelectorAll('#nav .sec')].some(x=>x.textContent==='Sổ quản lý')){const a=document.querySelector('#nav [data-v="hs-moi"],#nav a[href="#hs-moi"]');}}catch(e){}return r};renderNav._pq=1}
 /* ---- Tổng quan: học sinh mới chờ nhận ca / quá buổi chưa điểm danh / đến hẹn liên hệ ---- */
 function pqCards(){const me=meNow(), visible=hmScope();let h='';
-  if(isQLd()||isAdm()){const W=visible.filter(x=>!x.pt&&x.hocPhi!=='Không học');if(W.length)h+=`<div class="card abw" style="border-color:#7DBB5A;background:#F1F8EC"><h2 style="color:#2F6F12">🆕 Học sinh mới chờ nhận ca <span class="sub">${W.length} học sinh</span></h2>${W.map(x=>{const old=(NOW-x.ngay)>2*3600e3&&day0(x.ngay)<day0(NOW);return `<div class="abr" style="${old?'background:#FFF1D6;border-radius:8px;padding:4px 6px':''}"><b>${esc(x.ten)}</b><span class="chip">${esc(x.lopDK||'—')}</span><span class="muted">${esc(x.coso||'')} · thêm ${fd(x.ngay)} bởi ${esc(short(x.addedBy||'—'))}</span><span style="flex:1"></span><button class="btn sm pri" data-pqn="${esc(x.id)}">Nhận ca</button></div>`}).join('')}</div>`}
+  if(isQLd()||isAdm()){const W=visible.filter(x=>!x.pt&&x.hocPhi!=='Không học');if(W.length)h+=`<div class="card abw" style="border-color:#7DBB5A;background:#F1F8EC"><h2 style="color:#2F6F12">🆕 Học sinh mới chờ nhận ca <span class="sub">${W.length} học sinh</span></h2>${W.map(x=>{const old=(NOW-x.ngay)>2*3600e3&&day0(x.ngay)<day0(NOW);return `<div class="abr" style="${old?'background:#FFF1D6;border-radius:8px;padding:4px 6px':''}"><b>${esc(x.ten)}</b><span class="chip">${esc(hmLopTxt(x))}</span>${hmLopBadge(x)}<span class="muted">${esc(x.coso||'')} · thêm ${fd(x.ngay)} bởi ${esc(short(x.addedBy||'—'))}</span><span style="flex:1"></span><button class="btn sm pri" data-pqn="${esc(x.id)}">Nhận ca</button></div>`}).join('')}</div>`}
   const mine=visible.filter(x=>x.pt&&(isQLd()||hmViewAll()||x.pt===me)).filter(x=>hmSt(x).k==='qua');if(mine.length)h+=`<div class="card abw"><h2>⚠ Học sinh mới chưa được điểm danh <span class="sub">${mine.length} học sinh</span></h2>${mine.map(x=>{const s=hmSt(x);return `<div class="abr"><b>${esc(x.ten)}</b><span class="chip">${esc(x.vao.cls)}</span><span class="muted">vào lớp ${fd(x.vao.date)} · quá buổi ${fd(s.d)} mà sổ chưa điểm danh${hmViewAll()?' · NV '+esc(short(x.pt)):''}</span></div>`}).join('')}</div>`;
   const due=quitAll().filter(x=>x.q.duKien&&day0(new Date(x.q.duKien))<=day0(NOW)&&(isTPQL()||x.q.nv===me||(x.c&&x.c.ql===me)));if(due.length)h+=`<div class="card abw" style="border-color:#9EC5EA;background:#EEF5FC"><h2 style="color:#245C99">📞 Đến hẹn liên hệ lại học sinh tạm nghỉ <span class="sub">${due.length} học sinh</span></h2>${due.map(x=>`<div class="abr"><b>${esc(fullHS(x.q.st))}</b><span class="chip">${esc(x.cls)}</span><span class="muted">hẹn ${fd(new Date(x.q.duKien))} · ${esc(x.q.ly||'')}</span><span style="flex:1"></span><a class="btn sm" href="#hs-nghi" style="text-decoration:none">Mở danh sách nghỉ</a></div>`).join('')}</div>`;
   return h}
@@ -8531,7 +8650,7 @@ function registrations(){
     const open=btn.getAttribute('aria-expanded')==='false';
     buttons.forEach(b=>b.setAttribute('aria-expanded',String(open&&b===btn)));
     detail.hidden=!open;
-    if(open)detail.innerHTML=groups[i].map(h=>`<div class="abr"><b>${esc(h.ten)}</b> <span class="chip">${esc(h.lopDK||'—')}</span> <span class="muted">${esc(h.pt||'chờ nhận ca')}</span></div>`).join('')||'<div class="muted">Không có học sinh đăng ký.</div>';
+    if(open)detail.innerHTML=groups[i].map(h=>`<div class="abr"><b>${esc(h.ten)}</b> <span class="chip">${esc(hmLopTxt(h))}</span>${hmLopBadge(h)} <span class="muted">${esc(h.pt||'chờ nhận ca')}</span></div>`).join('')||'<div class="muted">Không có học sinh đăng ký.</div>';
   });
   return box;
 }
@@ -8664,7 +8783,7 @@ VIEWS['tp-hs-dk']=el=>{el.innerHTML=head('Học sinh đăng ký mới',`Học si
     const cnt=GROUPS.map(g=>[g,L.filter(h=>cs(h)===g).length]).filter(x=>x[1]);
     const nHp=k=>L.filter(h=>hpOf(h)[0]===k).length,nVao=L.filter(h=>sOf(h).k==='vao').length;
     const rows=L.map(h=>{const s=sOf(h);const hp=hpOf(h);const vao=s.k==='vao'?`<span class="pill" style="background:#E7F3E0;color:#2F6F12">✓ ${s.d?fd(s.d):'Đã vào'}</span>`:s.k==='qua'?`<span class="pill" style="background:#FDECEA;color:#B3261E">Chưa điểm danh</span>`:'<span class="muted">Chưa</span>';
-      return `<tr data-q="${esc(String(h.ten||'').toLowerCase())}"><td>${fd(toD(h.ngay))}</td><td><b>${esc(h.ten||'—')}</b></td><td>${esc(h.lopDK||'—')}${h.vao&&h.vao.cls&&h.vao.cls!==h.lopDK?` <span class="muted">→ ${esc(h.vao.cls)}</span>`:''}</td><td>${esc(cs(h))}</td><td>${esc(h.nguonLoai||h.nguon||'—')}${h.nguonGhi?` <span class="muted">· ${esc(h.nguonGhi)}</span>`:''}</td><td>${h.pt?esc(h.pt):'<span class="muted">chờ nhận ca</span>'}</td><td><span class="pill" style="${hp[2]}">${hp[1]}</span></td><td>${vao}</td><td><span class="pill ${esc(s.c||'')}">${esc(s.t)}</span></td></tr>`}).join('');
+      return `<tr data-q="${esc(String(h.ten||'').toLowerCase())}"><td>${fd(toD(h.ngay))}</td><td><b>${esc(h.ten||'—')}</b></td><td>${esc(hmLopTxt(h))}${hmLopBadge(h)}</td><td>${esc(cs(h))}</td><td>${esc(h.nguonLoai||h.nguon||'—')}${h.nguonGhi?` <span class="muted">· ${esc(h.nguonGhi)}</span>`:''}</td><td>${h.pt?esc(h.pt):'<span class="muted">chờ nhận ca</span>'}</td><td><span class="pill" style="${hp[2]}">${hp[1]}</span></td><td>${vao}</td><td><span class="pill ${esc(s.c||'')}">${esc(s.t)}</span></td></tr>`}).join('');
     el.insertAdjacentHTML('beforeend',card(`🆕 ${L.length} học sinh đăng ký mới`,`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${cnt.map(([g,n])=>`<span class="chip">${esc(g)}: <b>${n}</b></span>`).join('')}</div>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="chip">Học phí – đã hoàn thành: <b>${nHp('ok')}</b></span><span class="chip">đã báo: <b>${nHp('bao')}</b></span><span class="chip">chưa báo: <b>${nHp('chua')}</b></span>${nHp('khong')?`<span class="chip">không học: <b>${nHp('khong')}</b></span>`:''}<span class="chip">Đã vào lớp: <b>${nVao}/${L.length}</b></span></div>
       <input class="f" type="search" placeholder="Tìm theo tên học sinh…" data-tpq style="max-width:320px;margin-bottom:8px">`+tbl(['Ngày','Học sinh','Lớp đăng ký','Cơ sở / Online','Nguồn','Người nhận ca','Học phí','Đã vào lớp','Trạng thái'],rows,'Chưa có học sinh đăng ký trong tháng')));
@@ -9379,7 +9498,7 @@ try{renderNav();render();if(typeof mobBar==='function')mobBar()}catch(e){}
 const staffQL=()=>{try{const me=ME();return qlOnlyTQ()&&!has(me,'Trưởng phòng quản lý')}catch(e){return false}};
 const hmById=id=>(S.hsMoi||[]).find(x=>x.id===id);
 /* lý do không học: bắt buộc ghi khi chọn "Không học" ở ô học phí */
-function lyDoModal(h,prev){if(hmBlockTS())return;openMd(`<h3>Lý do học sinh không học – ${esc(h.ten||'')}</h3><div class="muted" style="font-size:13px">Lớp đăng ký ${esc(h.lopDK||'—')}${h.pt?' · nhận ca: '+esc(short(h.pt)):''}</div>
+function lyDoModal(h,prev){if(hmBlockTS())return;openMd(`<h3>Lý do học sinh không học – ${esc(h.ten||'')}</h3><div class="muted" style="font-size:13px">Lớp đăng ký ${esc(hmLopTxt(h))}${h.pt?' · nhận ca: '+esc(short(h.pt)):''}</div>
    <label class="fld full" style="display:block;margin-top:10px">Lý do<textarea class="f" id="ldk_t" rows="3" style="width:100%" placeholder="VD: lịch học trùng lịch trường, phụ huynh chọn trung tâm gần nhà, học phí…">${esc(h.lyDoKH||'')}</textarea></label>
    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="ldk_x">${prev!==undefined?'Hủy – giữ học phí cũ':'Đóng'}</button><button class="btn pri" id="ldk_ok">Lưu lý do</button></div>`);
   document.getElementById('ldk_x').onclick=()=>{if(hmBlockTS())return;if(prev!==undefined&&!h.lyDoKH){h.hocPhi=prev;try{schedP()}catch(e){}}closeMd();rerender()};
@@ -10126,7 +10245,7 @@ let syncTsSourceFromManagement;
           '<button type="button" class="ts34-name" data-ts-open>'+show(row.ten)+'</button>',
           show(row.lop),show(row.coso),show(row.sale),sourceHtml,
           '<span class="hm-st '+esc(state.c||'hm-w')+'">'+esc(status)+'</span>',fee(h)]:
-          [show(dateLabel(dateOf(entry))),show(h.ten),show(h.lopDK),show(h.coso),sourceHtml,show(h.pt),
+          [show(dateLabel(dateOf(entry))),show(h.ten),show(hmLopTxt(h))+hmLopBadge(h),show(h.coso),sourceHtml,show(h.pt),
             show(dateLabel(savedDate(state.k==='vao'?state.d:h.vao?.date))),
             '<span class="hm-st '+esc(state.c)+'">'+esc(status)+'</span>',fee(h),
             isTSOnly()?show((h.tsNotes||[]).map(n=>n.text).join(' · ')):'<button type="button" data-ts-note>📝 Ghi chú</button>'];
@@ -10918,7 +11037,7 @@ function hmKemHistory(h){
       const rows=shown.map((h,i)=>{
         const date=new Date(h.ngay);
         const days=Math.round((day0(NOW)-day0(date))/86400000);
-        return `<tr><td>${fd(date)}/${date.getFullYear()}</td><td><button type="button" class="lnk2" data-backlog-hs="${i}">${esc(h.ten)}</button></td><td>${esc(h.lopDK||'—')}</td><td>${esc(h.pt||'—')}</td><td>${esc(window.hmSt(h).t)}</td><td>${esc(h.hocPhi||'—')}</td><td class="n">${days}</td><td>${monthOf(h)}</td></tr>`;
+        return `<tr><td>${fd(date)}/${date.getFullYear()}</td><td><button type="button" class="lnk2" data-backlog-hs="${i}">${esc(h.ten)}</button></td><td>${esc(hmLopTxt(h))}${hmLopBadge(h)}</td><td>${esc(h.pt||'—')}</td><td>${esc(window.hmSt(h).t)}</td><td>${esc(h.hocPhi||'—')}</td><td class="n">${days}</td><td>${monthOf(h)}</td></tr>`;
       }).join('');
       body.innerHTML='<div class="tw"><table><thead><tr>'+['Ngày đăng ký','Học sinh','Lớp đăng ký','NV phụ trách','Tình trạng','Học phí','Số ngày tồn','Từ tháng'].map(name=>'<th>'+name+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
       body.querySelectorAll('[data-backlog-hs]').forEach(b=>b.onclick=()=>window.hmForm(shown[+b.dataset.backlogHs]));
@@ -10973,7 +11092,7 @@ function hmKemHistory(h){
   },book);
 
   const newGroup='Học sinh mới chưa vào lớp';
-  const schoolLabel=h=>h.ten+(h.lopDK?' – '+h.lopDK:'')+(h.ngay?' · '+fd(h.ngay):'')+(h.fromForm?' · Form online':'');
+  const schoolLabel=h=>h.ten+' – '+hmLopTxt(h)+(h.ngay?' · '+fd(h.ngay):'')+(h.fromForm?' · Form online':'');
   const available=()=>hmScope().filter(h=>(fullQL()||!h.pt||h.pt===ME())&&h.hocPhi!=='Không học'&&!['vao','khong'].includes(window.hmSt(h).k));
   const cleanName=ten=>ten.trim().replace(/\s+/g,' ');
   const inMode=new WeakSet();
@@ -10990,7 +11109,8 @@ function hmKemHistory(h){
           if(!row.querySelector('.hm-kem-label')){
             const badge=document.createElement('span');badge.className='chip hm-kem-label';badge.textContent='HS mới';
             cls.after(badge);
-            if(cls.tagName==='INPUT'&&h.lopDK)cls.placeholder='Lớp ĐK: '+h.lopDK;
+            const student=h.hmId&&(S.hsMoi||[]).find(item=>item.id===h.hmId);
+            if(cls.tagName==='INPUT'&&(student||h.lopDK))cls.placeholder='Lớp ĐK: '+hmLopTxt(student||h);
           }
           continue;
         }
