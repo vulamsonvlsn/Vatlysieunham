@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+<script>window.VLSN_BUILD=35;</script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
 <meta name="theme-color" content="#4E9A1E">
 <link rel="manifest" href="manifest.webmanifest">
@@ -249,7 +250,7 @@ tr.kr[data-k="10"]>td:first-child{box-shadow:inset 4px 0 #3B6FD8}tr.kr[data-k="1
 .cmb td{border:1px solid var(--line);padding:10px 8px;vertical-align:middle}.cmb .cmno{background:#FFF59A;font-weight:700;text-align:center;white-space:nowrap}
 .cmb .cmten{background:#FCE6D2;font-weight:600;text-align:center}.cmb .cmcell{text-align:center;height:74px}.cm-link{color:#1F5FD1!important;text-decoration:underline;font-weight:600;letter-spacing:.3px}
 .cmlist{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}.cmch{font-size:12px;font-weight:700;color:var(--green);padding:8px 8px 4px;text-transform:uppercase;letter-spacing:.3px}
-.cmopt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13.5px}.cmopt:hover{background:var(--mist)}.cmopt.on{background:var(--green-soft)}.cmopt.used{opacity:.55;cursor:default}.cmopt span:first-of-type{flex:1}
+.cmopt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13.5px}.cmopt:hover{background:var(--mist)}.cmopt.on{background:var(--green-soft)}.cmopt span:first-of-type{flex:1}.cmopt .chip[hidden]{display:none}
 .cmg{display:flex;flex-direction:column;gap:6px}.cmgi{background:var(--mist);border-radius:8px;padding:8px 10px;font-weight:400}
 .box{background:var(--mist);border:1px dashed var(--line);border-radius:8px;padding:10px;color:#3D4237;font-weight:400;white-space:pre-wrap}
 .hsr{display:grid;grid-template-columns:28px 1fr 110px 30px;gap:6px;align-items:center;margin-bottom:6px}
@@ -412,6 +413,16 @@ input[data-time24][aria-invalid="true"] {border-color:var(--bad)}
   #voList tr{margin-bottom:8px;padding:8px;border:1px solid var(--line);border-radius:8px}
   #voList td{padding:3px 0;border:0}
 }
+html,body{-webkit-text-size-adjust:100%}
+body.mob{overflow-x:clip}
+body.mob :is(input,select,textarea){font-size:16px!important}
+@media (pointer:coarse){
+ :is(input,select,textarea):not(.sot *){font-size:16px!important}
+}
+@media (max-width:760px){
+ #md .fm{grid-template-columns:minmax(0,1fr)}
+ #md label,#md #stSet{min-width:0;max-width:100%}
+}
 </style>
 </head>
 <body>
@@ -485,6 +496,10 @@ const REF={"books": [{"id": "1wvomEAWrUwODkI4sjO-686okalNel0O0qPuugpvcNsM", "t":
 const $L=s=>document.querySelector(s);
 const CFG=window.VLSN_CONFIG||{};
 let SBC=null, APP_SESSION=null, flushApp=null, leaving=null;
+window.flushPersistNow=()=>flushApp?.();
+function vlsnIsOldBuild(error){
+  return [error?.code,error?.message].some(value=>String(value).includes('VLSN_OLD_BUILD'));
+}
 const sessionEmail=session=>(session?.user?.email||'').toLowerCase();
 function leaveApp(signOut=false, nextEmail=''){
   if(leaving)return leaving;
@@ -550,8 +565,13 @@ function wireLogin(){
     catch(e){$L('#lgErr').textContent=VI_ERR(msgOf(e))}
     $L('#lgVerify').disabled=false};
 }
+const PFROM=(()=>{const t=new Date(Date.now()+7*3600e3);let y=t.getUTCFullYear(),m=t.getUTCMonth();if(m===0){y--;m=12}return y+'-'+String(m).padStart(2,'0')})();
+async function fetchOldMonths(){const set=new Set();let from=0;
+  for(;;){const {data,error}=await SBC.from('records').select('mk').eq('c','classes').not('mk','is',null).lt('mk',PFROM).order('mk').order('id').range(from,from+999);
+    if(error)throw error;data.forEach(r=>{if(r.mk)set.add(r.mk)});if(data.length<1000)break;from+=1000}
+  return [...set].sort()}
 async function fetchAll(){const out=[];let from=0;
-  for(;;){const {data,error}=await SBC.from('records').select('c,id,j,updated_at').not('j','is',null).order('updated_at').order('c').order('id').range(from,from+999);
+  for(;;){const {data,error}=await SBC.rpc('records_boot',{p_from:PFROM}).select('c,id,j,updated_at').not('j','is',null).order('updated_at').order('c').order('id').range(from,from+999);
     if(error)throw error;out.push(...data);$L('#bootMsg')&&($L('#bootMsg').textContent='Đang tải dữ liệu… '+out.length+' mục');if(data.length<1000)break;from+=1000}
   return out}
 async function importSeed(){
@@ -582,7 +602,7 @@ async function boot(){
     if(!me)return bootCard('<p class="lgerr">Email '+email.replace(/</g,'&lt;')+' chưa gắn với nhân sự nào đang hoạt động.</p><p class="muted">Quản trị vào Nhân sự → sửa thông tin → điền đúng email này.</p><button class="btn" onclick="logout()">Đăng xuất</button>');
     APP_SESSION=session;
     screen('app');
-    startApp({sb:SBC,me:me.ten,email,admin:!!admin,records:recs,D:Object.assign({staff:[],classes:[],hist:{},kem:[],de:{},mo:{},mentors:{}},REF)});
+    startApp({pFrom:PFROM,oldMonths:await fetchOldMonths(),sb:SBC,me:me.ten,email,admin:!!admin,records:recs,D:Object.assign({staff:[],classes:[],hist:{},kem:[],de:{},mo:{},mentors:{}},REF)});
   }catch(e){bootCard('<p class="lgerr">Không tải được dữ liệu: '+msgOf(e).replace(/</g,'&lt;')+'</p><button class="btn pri" onclick="leaveApp()">Thử lại</button><button class="btn ghost" onclick="logout()">Đăng xuất</button>')}
   finally{BOOTING=false}
 }
@@ -2321,7 +2341,7 @@ function bell(){const mine=S.notif.filter(n=>n.to===ME());const un=mine.filter(n
   return `<button class="btn bell" id="bellBtn" aria-label="Thông báo${un?': '+un+' chưa đọc':''}">🔔${un?`<span class="bdg">${un}</span>`:''}</button>`}
 function openBell(){const mine=S.notif.filter(n=>n.to===ME());
   openMd(`<h3>Thông báo của ${esc(short(ME()))}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Bản chạy thật gửi cùng nội dung qua <b>email</b> tới ${esc(byName[ME()]?.email||'email của bạn')}.</div>
-   <div class="nlist">${mine.map((n,i)=>`<div class="nit ${n.read?'':'un'}" data-ni="${i}" role="button" tabindex="0"><div>${esc(n.text)}</div><div class="muted" style="font-size:12px">${fd(n.at)} ${ft(n.at)}</div></div>`).join('')||'<div class="muted">Chưa có thông báo.</div>'}</div>
+   <div class="nlist">${mine.map((n,i)=>`<div class="nit ${n.read?'':'un'}" data-ni="${i}" role="button" tabindex="0"><div>${esc(cmNoticeText(n))}</div><div class="muted" style="font-size:12px">${fd(n.at)} ${ft(n.at)}</div></div>`).join('')||'<div class="muted">Chưa có thông báo.</div>'}</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="rd">Đánh dấu đã đọc hết</button><button class="btn" id="x">Đóng</button></div>`);
   $('#x').onclick=()=>{closeMd();rerender()};$('#rd').onclick=()=>{mine.forEach(n=>n.read=true);closeMd();rerender()};
   $$('[data-ni]').forEach(e=>e.onclick=()=>{const n=mine[+e.dataset.ni];n.read=true;closeMd();if(n.id&&findItem(n.id))openItem(n.id);else rerender()});
@@ -3219,21 +3239,30 @@ const cmItem=(b,loai)=>(S.cm||[]).find(x=>x.bai===b.id&&x.loai===loai);
 const cmState=x=>!x?'':x.state==='Hoàn thành'||x.state==='Đã duyệt'?'Hoàn thành':'Chờ nhận xét';
 const cmPill=x=>{const s=cmState(x);return s?`<span class="pill s-${s==='Hoàn thành'?'ok':'wait'}">${s}</span>`:''};
 const cmReviewTo=ta=>byName[ta]?.dandat||'Vũ Lam Sơn';
+const cmCleanName=ten=>(ten||'').trim().replace(/\s+/g,' ');
+const cmNameKey=ten=>cmCleanName(ten).normalize('NFC').toLocaleLowerCase('vi');
+const cmSameTopic=(a,b)=>a.lam===b.lam&&(b.lt?a.lt===b.lt:!a.lt&&cmNameKey(a.ten)===cmNameKey(b.ten));
+const cmParts=b=>S.cmBai.filter(a=>cmSameTopic(a,b));
+const cmBaiOrder=(a,b)=>a.so-b.so||new Date(a.created)-new Date(b.created);
+const cmPhan=b=>cmParts(b).sort(cmBaiOrder).findIndex(a=>a.id===b.id)+1;
+const cmPhanN=b=>cmParts(b).length;
+const cmPartLabel=b=>cmPhanN(b)>1?"Phần "+cmPhan(b):"";
+const cmBaiName=b=>{if(!b)return "";const part=cmPartLabel(b);return (b.ten||"")+(part?" · "+part:"")};
 function cmBoard(ta){
-  const me=ME(),own=ta===me,rev=cmReviewer(ta);const B=S.cmBai.filter(b=>b.lam===ta).sort((a,b)=>a.so-b.so);
+  const me=ME(),own=ta===me,rev=cmReviewer(ta);const B=S.cmBai.filter(b=>b.lam===ta).sort(cmBaiOrder);
   const cell=(b,l)=>{const x=cmItem(b,l);
     const opt=capOf(ta)===1&&l!=='Bài tập';if(!x)return own?`<button class="btn sm ${opt?'':'pri'}" data-cmc="${b.id}|${l}">⬆ Nộp bài${opt?' (tùy chọn)':''}</button>`:`<span class="muted">${opt?'—':'Chưa nộp'}</span>`;
     const n=(x.gopyList||[]).length;
     return `<button class="lnk cm-link" data-cmc="${b.id}|${l}">${l.toUpperCase()}</button><div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${cmPill(x)}${n?`<span class="chip">💬 ${n}</span>`:''}</div>`};
   return `<div class="cmb"><table><thead><tr><th style="width:84px">Bài</th><th>Chủ đề</th>${LOAI.map(l=>`<th style="width:22%">${l}${capOf(ta)===1&&l!=='Bài tập'?'<div style="font-weight:500;font-size:11px;color:var(--muted)">tùy chọn</div>':capOf(ta)===1?'<div style="font-weight:600;font-size:11px;color:var(--bad)">bắt buộc</div>':''}</th>`).join('')}</tr></thead><tbody>
-   ${B.map(b=>`<tr><td class="cmno">Bài ${b.so}</td><td class="cmten">${b.khoi?`<span class="chip" style="margin-bottom:3px">Lớp ${b.khoi}</span><br>`:''}${own?`<button class="lnk" data-cmren="${b.id}" title="Đổi bài">${esc(b.ten||'(chưa đặt tên)')}</button>`:esc(b.ten||'—')}${b.ch?`<div class="muted" style="font-size:11.5px;font-weight:500">${esc(b.ch)}</div>`:''}<div class="muted" style="font-size:11.5px;font-weight:400">Tạo ${fd(b.created)}${own||isAdmin()?` · <button class="lnk" data-cmdel="${b.id}" style="color:var(--bad);font-size:11.5px" title="Xóa bài thêm nhầm">🗑 Xóa bài</button>`:''}</div></td>${LOAI.map(l=>`<td class="cmcell">${cell(b,l)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa có bài nào${own?' – bấm “＋ Thêm bài” để bắt đầu.':'.'}</td></tr>`}
+   ${B.map(b=>`<tr><td class="cmno">Bài ${b.so}</td><td class="cmten">${b.khoi?`<span class="chip" style="margin-bottom:3px">Lớp ${b.khoi}</span><br>`:''}${own?`<button class="lnk" data-cmren="${b.id}" title="Đổi bài">${esc(b.ten||'(chưa đặt tên)')}</button>`:esc(b.ten||'—')}${cmPhanN(b)>1?`<div><span class="chip">${cmPartLabel(b)}</span></div>`:''}${b.ch?`<div class="muted" style="font-size:11.5px;font-weight:500">${esc(b.ch)}</div>`:''}<div class="muted" style="font-size:11.5px;font-weight:400">Tạo ${fd(b.created)}${own||isAdmin()?` · <button class="lnk" data-cmdel="${b.id}" style="color:var(--bad);font-size:11.5px" title="Xóa bài thêm nhầm">🗑 Xóa bài</button>`:''}</div></td>${LOAI.map(l=>`<td class="cmcell">${cell(b,l)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa có bài nào${own?' – bấm “＋ Thêm bài” để bắt đầu.':'.'}</td></tr>`}
    </tbody></table>${own?'<div style="padding:10px"><button class="btn" id="cmAdd">＋ Thêm bài</button> <span class="muted" style="font-size:12.5px">Có thể thêm bài để soạn trước – phần nộp vượt chỉ tiêu tuần được tính bù cho tuần sau.</span></div>':''}</div>`;
 }
 function bindBoard(root,ta){
   root.querySelectorAll('[data-cmc]').forEach(e=>e.onclick=()=>{const [id,l]=e.dataset.cmc.split('|');cmCellModal(S.cmBai.find(b=>b.id===id),l)});
   root.querySelectorAll('[data-cmren]').forEach(e=>e.onclick=()=>cmBaiModal(S.cmBai.find(b=>b.id===e.dataset.cmren)));
   root.querySelectorAll('[data-cmdel]').forEach(e=>e.onclick=ev=>{ev.stopPropagation();const b=S.cmBai.find(x=>x.id===e.dataset.cmdel);const n=LOAI.filter(l=>cmItem(b,l)).length;
-    confirmDel('Xóa Bài '+b.so+' · '+esc(b.ten)+'?',n?`Bài này đã nộp ${n} phần – các phần đã nộp và góp ý cũng bị xóa, chỉ tiêu tuần tính lại.`:'Bài thêm nhầm, chưa nộp phần nào.','Xóa bài',()=>{S.cm=S.cm.filter(x=>x.bai!==b.id);S.cmBai=S.cmBai.filter(x=>x.id!==b.id);S.cmBai.filter(x=>x.lam===b.lam).sort((p,q)=>p.so-q.so).forEach((x,i)=>x.so=i+1);toast('Đã xóa bài')})});
+    confirmDel('Xóa Bài '+b.so+' · '+esc(cmBaiName(b))+'?',n?`Bài này đã nộp ${n} phần – các phần đã nộp và góp ý cũng bị xóa, chỉ tiêu tuần tính lại.`:'Bài thêm nhầm, chưa nộp phần nào.','Xóa bài',()=>{S.cm=S.cm.filter(x=>x.bai!==b.id);S.cmBai=S.cmBai.filter(x=>x.id!==b.id);S.cmBai.filter(x=>x.lam===b.lam).sort(cmBaiOrder).forEach((x,i)=>x.so=i+1);toast('Đã xóa bài')})});
   const a=root.querySelector('#cmAdd');if(a)a.onclick=()=>cmBaiModal(null,ta);
 }
 const CM_LT=D.cmLT||{},CM_REG=D.cmReg||{};S.cmVid={...(D.cmVid||{})};const CM_VID=S.cmVid;
@@ -3258,38 +3287,56 @@ const vidBar=ta=>{const ks=ta?cmKhoiOf(ta).filter(k=>S.cmVid[k]):Object.keys(S.c
   return `<div class="row" style="gap:8px;font-size:13px;flex-wrap:wrap"><b>▶ Video mẫu:</b>${ks.map(k=>`<a href="${esc(S.cmVid[k])}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600">Lớp ${k}</a>`).join(' · ')||'<span class="muted">chưa có</span>'}${isAdmin()?' <button class="btn sm" id="vidEdit">✎ Sửa link video mẫu</button>':''}</div>`};
 function cmBaiModal(b,ta){
   const isNew=!b;ta=b?b.lam:ta;const B=S.cmBai.filter(x=>x.lam===ta);const reg=cmKhoiOf(ta);
-  const all=Object.keys(CM_LT);const st={k:b?.khoi||reg[0],sel:b?.lt||'',other:!!(b&&!b.lt),showAll:false};
+  const all=Object.keys(CM_LT);const st={k:b?.khoi||reg[0],sel:b?.lt||'',other:!!(b&&!b.lt),name:b&&!b.lt?(b.ten||''):'',showAll:false};
+  const partCount=(lt,ten)=>B.filter(x=>x!==b&&cmSameTopic(x,{lam:ta,lt,ten})).length;
+  const updateAdd=()=>{
+    const n=st.other?(cmNameKey(st.name)?partCount('',st.name):0):(st.sel?partCount(st.sel):0);
+    if(st.other){const chip=$('#cb_parts');chip.hidden=!n;chip.textContent=n?'✓ Đã có '+n+' phần':''}
+    if(isNew)$('#ok').textContent=n?'Thêm phần '+(n+1):'Thêm bài';
+  };
   const draw=()=>{const ks=st.showAll?all:reg;if(!ks.includes(st.k))st.k=ks[0];const L=CM_LT[st.k]||[];
-    const usedBy=id=>B.find(x=>x.lt===id&&x!==b);
-    if(!st.sel&&!st.other){const nx=L.find(x=>!usedBy(x.id));st.sel=nx?nx.id:''}
-    let ch=null;const list=L.map(x=>{const u=usedBy(x.id);const head=x.ch!==ch?(ch=x.ch,`<div class="cmch">${esc(x.ch||'Mở đầu')}</div>`):'';
-      return head+`<label class="cmopt ${u?'used':''} ${st.sel===x.id&&!st.other?'on':''}"><input type="radio" name="cb_r" value="${x.id}" ${st.sel===x.id&&!st.other?'checked':''} ${u?'disabled':''}><span><b>${esc(x.bai)}</b>${x.gc?`<span class="muted"> · ${esc(x.gc)}</span>`:''}</span>${u?`<span class="chip">✓ Bài ${u.so}</span>`:''}</label>`}).join('');
+    if(!st.other&&!L.some(x=>x.id===st.sel))st.sel=L.find(x=>!partCount(x.id))?.id||'';
+    let ch=null;const list=L.map(x=>{const n=partCount(x.id);const head=x.ch!==ch?(ch=x.ch,`<div class="cmch">${esc(x.ch||'Mở đầu')}</div>`):'';
+      return head+`<label class="cmopt ${st.sel===x.id&&!st.other?'on':''}"><input type="radio" name="cb_r" value="${x.id}" ${st.sel===x.id&&!st.other?'checked':''}><span><b>${esc(x.bai)}</b>${x.gc?`<span class="muted"> · ${esc(x.gc)}</span>`:''}</span>${n?`<span class="chip">✓ Đã có ${n} phần</span>`:''}</label>`}).join('');
     $('#cb_body').innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="seg" role="group" aria-label="Chọn khối">${ks.map(k=>`<button type="button" class="${k===st.k?'on':''}" data-kk="${k}">Lớp ${k}</button>`).join('')}</div>
       <div class="row" style="gap:10px">${CM_VID[st.k]?`<a href="${CM_VID[st.k]}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600;font-size:13px">▶ Video mẫu lớp ${st.k}</a>`:''}${reg.length<all.length?`<label class="row" style="gap:6px;font-size:12.5px"><input type="checkbox" id="cb_all" ${st.showAll?'checked':''}>Hiện cả khối chưa đăng ký</label>`:''}</div></div>
       <div class="muted" style="font-size:12.5px">Đã đăng ký soạn: ${reg.map(k=>'Lớp '+k).join(', ')} · bài đã có trong bảng hiện dấu ✓.</div>
       <div class="cmlist">${list||'<div class="muted">Khối này chưa có lộ trình.</div>'}
-       <label class="cmopt ${st.other?'on':''}"><input type="radio" name="cb_r" value="__other" ${st.other?'checked':''}><span><b>Bài khác (tự nhập)</b></span></label></div>
-      <input class="f" id="cb_t" placeholder="Tên chủ đề bài khác…" value="${st.other?esc(b?.ten||''):''}" style="display:${st.other?'block':'none'}">`;
+       <label class="cmopt ${st.other?'on':''}"><input type="radio" name="cb_r" value="__other" ${st.other?'checked':''}><span><b>Bài khác (tự nhập)</b></span>${st.other?'<span id="cb_parts" class="chip" hidden></span>':''}</label></div>
+      <input class="f" id="cb_t" placeholder="Tên chủ đề bài khác…" value="${st.other?esc(st.name):''}" style="display:${st.other?'block':'none'}">`;
     $$('[data-kk]').forEach(x=>x.onclick=()=>{st.k=x.dataset.kk;st.sel='';st.other=false;draw()});
     if($('#cb_all'))$('#cb_all').onchange=e=>{st.showAll=e.target.checked;draw()};
     $$('input[name=cb_r]').forEach(r=>r.onchange=()=>{if(r.value==='__other'){st.other=true}else{st.other=false;st.sel=r.value}draw();if(st.other)$('#cb_t').focus()});
+    $('#cb_t').oninput=e=>{st.name=e.target.value;updateAdd()};
+    updateAdd();
   };
-  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Chọn bài theo lộ trình soạn chuyên môn của khối · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
+  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+(cmPhanN(b)>1?' · '+esc(cmBaiName(b)):'')+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Chọn bài theo lộ trình soạn chuyên môn của khối · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
    <div id="cb_body" style="display:flex;flex-direction:column;gap:10px"></div>
    <div class="row" style="justify-content:space-between">${!isNew?'<button class="btn danger" id="cb_del">🗑 Xóa bài</button>':'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${isNew?'Thêm bài':'Lưu'}</button></div></div>`);
   draw();$('#x').onclick=closeMd;
-  $('#ok').onclick=()=>{let v;if(st.other){const t=$('#cb_t').value.trim();if(!t){toast('Nhập tên chủ đề');return}v={khoi:st.k,lt:'',ch:'',ten:t}}
+  $('#ok').onclick=()=>{let v;if(st.other){const t=cmCleanName(st.name);if(!t){toast('Nhập tên chủ đề');return}v={khoi:st.k,lt:'',ch:'',ten:t}}
     else{const x=ltById(st.sel);if(!x){toast('Chọn một bài trong lộ trình');return}v={khoi:st.k,lt:x.id,ch:x.ch,ten:x.bai}}
-    if(isNew){S.cmBai.push({id:nid('cb'),lam:ta,so:(B.reduce((m,x)=>Math.max(m,x.so),0))+1,created:new Date(NOW),...v});toast('Đã thêm '+v.ten)}else{Object.assign(b,v);toast('Đã đổi bài')}
+    if(isNew){const added={id:nid('cb'),lam:ta,so:B.reduce((m,x)=>Math.max(m,x.so),0)+1,created:new Date(NOW),...v};S.cmBai.push(added);toast('Đã thêm '+cmBaiName(added))}else{Object.assign(b,v);toast('Đã đổi bài')}
     closeMd();rerender()};
   if($('#cb_del'))$('#cb_del').onclick=()=>{const n=LOAI.filter(l=>cmItem(b,l)).length;
-    confirmDel('Xóa Bài '+b.so+' · '+esc(b.ten)+'?',n?`Bài này đã nộp ${n} phần – các phần đã nộp và góp ý cũng bị xóa, chỉ tiêu tuần tính lại.`:'Bài chưa nộp phần nào.','Xóa bài',()=>{S.cm=S.cm.filter(x=>x.bai!==b.id);S.cmBai=S.cmBai.filter(x=>x.id!==b.id);S.cmBai.filter(x=>x.lam===b.lam).sort((p,q)=>p.so-q.so).forEach((x,i)=>x.so=i+1);toast('Đã xóa bài')})};
+    confirmDel('Xóa Bài '+b.so+' · '+esc(cmBaiName(b))+'?',n?`Bài này đã nộp ${n} phần – các phần đã nộp và góp ý cũng bị xóa, chỉ tiêu tuần tính lại.`:'Bài chưa nộp phần nào.','Xóa bài',()=>{S.cm=S.cm.filter(x=>x.bai!==b.id);S.cmBai=S.cmBai.filter(x=>x.id!==b.id);S.cmBai.filter(x=>x.lam===b.lam).sort(cmBaiOrder).forEach((x,i)=>x.so=i+1);toast('Đã xóa bài')})};
+}
+const cmBaiRef=b=>'Bài '+b.so+': '+cmBaiName(b);
+function cmNotify(to,x,b,before,after){
+  const previous=S.notif[0];
+  notify(to,before+'Bài '+b.so+': '+(b.ten||'')+after,x);
+  if(S.notif[0]!==previous)S.notif[0].cmNotice={bai:b.id,before,after};
+}
+function cmNoticeText(n){
+  const c=n.cmNotice;
+  const b=c&&S.cmBai.find(x=>x.id===c.bai);
+  return b?c.before+cmBaiRef(b)+c.after:n.text;
 }
 function cmCellModal(b,l){
   const me=ME(),own=b.lam===me,rev=cmReviewer(b.lam);let x=cmItem(b,l);const s=cmState(x);const canSub=own&&s!=='Hoàn thành';
   const sub=x?.sub;const K={kind:sub?.kind||'link'};
   const show=sub?(sub.kind==='link'?`<a href="${esc(sub.url)}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600;word-break:break-all">${esc(sub.url)}</a>`:sub.kind==='img'?`<a href="${sub.url}" target="_blank" rel="noopener"><img src="${sub.url}" alt="Ảnh bài ${esc(l)}" style="max-height:220px;max-width:100%;border-radius:8px;border:1px solid var(--line)"></a>`:`<a href="${sub.url}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600">📎 ${esc(sub.name||'Tệp đính kèm')}</a>`):'';
-  openMd(`<h3>Bài ${b.so} · ${esc(b.ten)} – ${l}</h3>
+  openMd(`<h3>Bài ${b.so} · ${esc(cmBaiName(b))} – ${l}</h3>
    <div class="row muted" style="font-size:12.5px">${x?cmPill(x):'<span class="pill s-idle">Chưa nộp</span>'}<span>Người soạn: <b>${esc(b.lam)}</b></span>${x?`<span>Nộp lúc ${fd(x.date)} ${ft(x.date)}</span>`:''}<span>Người nhận xét: ${esc(short(cmReviewTo(b.lam)))}</span></div>
    ${sub?`<div class="fld full"><span>Bài đã nộp</span><div class="box">${show}</div></div>`:''}
    ${canSub?`<div class="fld full"><span>${sub?'Nộp lại':'Nộp bài'}</span>
@@ -3312,18 +3359,18 @@ function cmCellModal(b,l){
     if(!x){x={id:nid('cm'),type:'chuyenmon',loai:l,lam:b.lam,bai:b.id,giao:cmReviewTo(b.lam),date:new Date(NOW),han:null,gopyList:[]};S.cm.unshift(x)}
     x.sub=ns;x.date=new Date(NOW);x.submitted=new Date(NOW);x.state='Chờ duyệt';
     if(ns.kind!=='link'&&typeof uploadImg==='function'){const f=K.file;uploadImg(f,`chuyen-mon-${l}-${b.ten}`).then(u=>{x.sub.url=u;rerender()}).catch(()=>toast('Chưa tải được tệp lên Drive – thử lại'))}
-    notify(cmReviewTo(b.lam),`${b.lam} đã nộp ${l} – Bài ${b.so}: ${b.ten}. Chờ nhận xét.`,x);closeMd();rerender();toast('Đã nộp – chờ nhận xét')};
+    cmNotify(cmReviewTo(b.lam),x,b,`${b.lam} đã nộp ${l} – `,'. Chờ nhận xét.');closeMd();rerender();toast('Đã nộp – chờ nhận xét')};
   if($('#cs_gs'))$('#cs_gs').onclick=()=>{const t=$('#cs_g').value.trim();if(!t){toast('Nhập nội dung góp ý');return}(x.gopyList??=[]).push({by:me,at:new Date(NOW),text:t});
-    notify(own?cmReviewTo(b.lam):b.lam,`${short(me)} góp ý ${l} – Bài ${b.so}: ${b.ten}: “${t.slice(0,60)}”`,x);cmCellModal(b,l);rerender()};
+    cmNotify(own?cmReviewTo(b.lam):b.lam,x,b,`${short(me)} góp ý ${l} – `,`: “${t.slice(0,60)}”`);cmCellModal(b,l);rerender()};
   if($('#cs_done'))$('#cs_done').onclick=()=>{const t=$('#cs_g')?.value.trim();if(t)(x.gopyList??=[]).push({by:me,at:new Date(NOW),text:t});x.state='Hoàn thành';x.duyet=me;
-    notify(b.lam,`${short(me)} đã chuyển ${l} – Bài ${b.so}: ${b.ten} sang Hoàn thành.`,x);closeMd();rerender();toast('Đã chuyển sang Hoàn thành')};
+    cmNotify(b.lam,x,b,`${short(me)} đã chuyển ${l} – `,' sang Hoàn thành.');closeMd();rerender();toast('Đã chuyển sang Hoàn thành')};
   if($('#cs_undo'))$('#cs_undo').onclick=()=>{x.state='Chờ duyệt';closeMd();rerender()};
   $$('[data-gdel]').forEach(e=>e.onclick=()=>{x.gopyList.splice(+e.dataset.gdel,1);cmCellModal(b,l);rerender()});
-  if($('#cs_del'))$('#cs_del').onclick=()=>confirmDel(`Xóa phần ${l} – Bài ${b.so}?`,'Bài đã nộp và các góp ý của phần này bị xóa; ô trở lại “Nộp bài”.','Xóa',()=>{S.cm=S.cm.filter(q=>q!==x);toast('Đã xóa phần '+l)});
+  if($('#cs_del'))$('#cs_del').onclick=()=>confirmDel(`Xóa phần ${l} – Bài ${b.so}${cmPhanN(b)>1?" · "+esc(cmBaiName(b)):""}?`,'Bài đã nộp và các góp ý của phần này bị xóa; ô trở lại “Nộp bài”.','Xóa',()=>{S.cm=S.cm.filter(q=>q!==x);toast('Đã xóa phần '+l)});
 }
 // mở ô từ thông báo / danh sách việc
 const _cmModal=cmModal;cmModal=x=>{if(x.bai){const b=S.cmBai.find(q=>q.id===x.bai);if(b)return cmCellModal(b,x.loai)}return _cmModal(x)};
-const _cmTitle=cmTitle;cmTitle=x=>{if(x.bai){const b=S.cmBai.find(q=>q.id===x.bai);return `Chuyên môn ${x.loai} · Bài ${b?.so||''}: ${b?.ten||''}`}return _cmTitle(x)};
+const _cmTitle=cmTitle;cmTitle=x=>{if(x.bai){const b=S.cmBai.find(q=>q.id===x.bai);return `Chuyên môn ${x.loai} · Bài ${b?.so||''}: ${cmBaiName(b)}`}return _cmTitle(x)};
 // chỉ tiêu: phần nộp vượt trong tuần được tính bù cho tuần sau (trong tháng)
 cmStat=function(n,mk){const W=weeksOf(mk);const items=(S.cm||[]).filter(x=>x.lam===n&&x.state!=='Bị trả lại');const lv=capOf(n);let thieu=0;const cur={};const carry={};
   W.forEach(w=>{const inW=items.filter(x=>x.date>=w.a&&x.date<w.b);
@@ -3396,7 +3443,7 @@ VIEWS['chi-tieu']=el=>{
   if(pool.length){if(!pool.includes(CMV.ta))CMV.ta=pool.find(t=>S.cm.some(x=>x.lam===t&&x.bai&&cmState(x)==='Chờ nhận xét'))||pool[0];
     const wait=S.cm.filter(x=>x.bai&&pool.includes(x.lam)&&cmState(x)==='Chờ nhận xét').sort((a,b)=>a.date-b.date);
     el.querySelector('.card.tw').insertAdjacentHTML('afterend',`<div class="card" style="margin-top:14px"><h2>Bài chuyên môn chờ nhận xét <span class="sub">${wait.length} ô</span></h2>
-      <div class="tw"><table><thead><tr><th>Ngày nộp</th><th>Trợ giảng</th><th>Bài</th><th>Phần</th><th></th></tr></thead><tbody>${wait.map(x=>{const b=S.cmBai.find(q=>q.id===x.bai);return `<tr class="click" data-cmw="${x.id}"><td>${fd(x.date)}</td><td>${esc(x.lam)}</td><td>Bài ${b.so} · ${esc(b.ten)}</td><td>${x.loai}</td><td><span class="pill s-wait">Chờ nhận xét</span></td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Không có bài chờ nhận xét.</td></tr>'}</tbody></table></div></div>
+      <div class="tw"><table><thead><tr><th>Ngày nộp</th><th>Trợ giảng</th><th>Bài</th><th>Phần</th><th></th></tr></thead><tbody>${wait.map(x=>{const b=S.cmBai.find(q=>q.id===x.bai);return `<tr class="click" data-cmw="${x.id}"><td>${fd(x.date)}</td><td>${esc(x.lam)}</td><td>Bài ${b.so} · ${esc(cmBaiName(b))}</td><td>${x.loai}</td><td><span class="pill s-wait">Chờ nhận xét</span></td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Không có bài chờ nhận xét.</td></tr>'}</tbody></table></div></div>
 `);
     el.querySelectorAll('[data-cmw]').forEach(r=>r.onclick=()=>{const x=S.cm.find(q=>q.id===r.dataset.cmw);cmModal(x)});
   }
@@ -5076,7 +5123,7 @@ flushApp=async()=>{
   }
   return true;
 };
-const isRLS=e=>e&&(e.code==='42501'||/row-level security|permission denied/i.test(e.message||''));
+const isRLS=e=>e&&!vlsnIsOldBuild(e)&&(e.code==='42501'||/row-level security|permission denied/i.test(e.message||''));
 async function sbUpsert(rows){ // trả về danh sách khóa bị từ chối vì không có quyền
   const rej=[];let chunk=[],size=0;
   const flush=async()=>{if(!chunk.length)return;const part=chunk;chunk=[];size=0;
@@ -5164,11 +5211,13 @@ async function persistBatch(){
   DIRTY=false;
   const registrations=stageRegistrations?.()||[];
   const cur=collectAll();const ups=[],dels=[];
-  cur.forEach((v,k)=>{if((SNAP.get(k)??STARTUP_DEFAULTS.get(k))!==v.j&&REJ.get(k)!==v.j)ups.push({k,c:v.c,id:v.id,j:v.j})});
+  cur.forEach((v,k)=>{if(OLD_MK.size&&(v.c==='classes'||v.c==='sess')&&OLD_MK.has(rowMk(v.c,v.id,v.j)))return; // tháng chưa tải: không đẩy gì
+    if((SNAP.get(k)??STARTUP_DEFAULTS.get(k))!==v.j&&REJ.get(k)!==v.j)ups.push({k,c:v.c,id:v.id,j:v.j})});
   SNAP.forEach((j,k)=>{
     const sep=k.indexOf('|'),c=k.slice(0,sep),id=k.slice(sep+1);
     const managed=c==='kv'?KV_KEYS.includes(id):Object.hasOwn(ARR,c)||['classes','sess','dt','so','ltc','fb'].includes(c);
     // Penalty waivers are stored in settings.penaltyEdits. Keep the original records.
+    if(OLD_MK.size&&(c==='classes'||c==='sess')&&OLD_MK.has(rowMk(c,id,j)))return; // không bao giờ xoá dữ liệu tháng chưa tải
     if(managed&&c!=='vp'&&!cur.has(k)&&REJ.get(k)!=='')dels.push(k);
   });
   if(!ups.length&&!dels.length&&!registrations.length){DIRTY=false;SAVE_ERR='';saveStatus();return}
@@ -5220,9 +5269,58 @@ async function persistBatch(){
   }catch(e){SAVE_ERR=String(e?.message||e);DIRTY=true}
   finally{SAVING=false;saveStatus()}
 }
+/* ----- Tải theo tháng: tháng cũ chỉ tải khi có người chọn xem ----- */
+const MK_RE=/^\d{4}-\d\d$/;
+const OLD_MK=window.__thangChuaTai=new Set();
+const MK_LOADING=new Map();
+function rowMk(c,id,j){
+  if(c==='classes')return String(id).split('~')[0];
+  if(c==='sess'&&j){const m=/"mk":"(\d{4}-\d\d)"/.exec(j);return m?m[1]:''}
+  return '';
+}
+const mkBlocked=mk=>OLD_MK.has(mk);
+function vnMonthFrom(){ // tháng trước của tháng hiện tại, theo giờ Việt Nam (UTC+7)
+  const t=new Date(Date.now()+7*3600e3);let y=t.getUTCFullYear(),m=t.getUTCMonth(); // m: 0-11 = tháng hiện tại - 1
+  if(m===0){y--;m=12}
+  return y+'-'+String(m).padStart(2,'0');
+}
+function vnPad(mk){const [y,m]=mk.split('-');return m+'/'+y}
+async function fetchMonth(mk){
+  const out=[];let from=0;
+  for(;;){const {data,error}=await SB.rpc('records_month',{p_mk:mk}).select('c,id,j,updated_at').order('updated_at').order('c').order('id').range(from,from+999);
+    if(error)throw error;out.push(...data);if(data.length<1000)break;from+=1000}
+  return out;
+}
+function loadOldMonth(mk){
+  if(!OLD_MK.has(mk))return MK_LOADING.get(mk)||null;
+  if(MK_LOADING.has(mk))return MK_LOADING.get(mk);
+  toast('Đang tải dữ liệu tháng '+vnPad(mk)+'…');
+  const task=(async()=>{
+    try{
+      const recs=(await fetchMonth(mk)).filter(r=>r.j);
+      OLD_MK.delete(mk);                 // gỡ khung giữ chỗ rồi áp dữ liệu ngay (đồng bộ, không xen kẽ)
+      S.months[mk]=[];S.sess[mk]=[];     // dữ liệu thật thay thế hoàn toàn khung giữ chỗ
+      applyRemote(recs,true);
+      requestQuietRender();
+    }catch(e){console.warn('records_month',e);toast('Không tải được dữ liệu tháng '+vnPad(mk)+' – thử lại sau');setTimeout(()=>MK_LOADING.delete(mk),3000);return}
+    MK_LOADING.delete(mk);
+    try{rerender()}catch(e){}
+  })();
+  MK_LOADING.set(mk,task);
+  return task;
+}
+function watchMonths(){
+  if(!OLD_MK.size)return;
+  const seen=new Set();
+  for(const mk of [S.month,typeof BC!=='undefined'&&BC&&BC.month,typeof DT!=='undefined'&&DT&&DT.month,typeof CT!=='undefined'&&CT&&CT.month]){
+    if(mk&&!seen.has(mk)){seen.add(mk);if(OLD_MK.has(mk)&&!MK_LOADING.has(mk))loadOldMonth(mk)}
+  }
+}
+{const _g=genSessions;genSessions=function(mk,...a){if(OLD_MK.has(mk))return S.sess[mk]||(S.sess[mk]=[]);return _g.call(this,mk,...a)}}
 function applyRemote(recs,force){
   if(!recs.length)return false;const cur=force?null:collectAll();let changed=false,roles=false;
   recs.forEach(r=>{const k=r.c+'|'+r.id;
+    if(OLD_MK.size&&(r.c==='classes'||r.c==='sess')&&OLD_MK.has(rowMk(r.c,r.id,r.j)))return; // tháng chưa tải: bỏ qua, sẽ tải đủ khi chọn xem
     if(r.c==='dk'){queueRegistration(r);if(r.j&&stageRegistrations)schedulePersist();return}
     if(!force&&(r.j?SNAP.get(k)===r.j||BOOT_ROWS.get(k)===r.j:!SNAP.has(k)))return; // không có gì mới
     if(!force&&cur.has(k)&&cur.get(k).j!==(SNAP.get(k)??STARTUP_DEFAULTS.get(k))){
@@ -5255,7 +5353,7 @@ function applyRemote(recs,force){
 }
 async function fetchRecords(since){
   const out=[];let from=0;
-  for(;;){let q=SB.from('records').select('c,id,j,updated_at').order('updated_at').order('c').order('id').range(from,from+999);
+  for(;;){let q=(since||!BOOT.pFrom?SB.from('records'):SB.rpc('records_boot',{p_from:BOOT.pFrom})).select('c,id,j,updated_at').order('updated_at').order('c').order('id').range(from,from+999);
     if(since)q=q.gt('updated_at',since);else q=q.not('j','is',null);
     const {data,error}=await q;if(error)throw error;out.push(...data);if(data.length<1000)break;from+=1000}
   return out;
@@ -5275,8 +5373,9 @@ async function pull(){
 // mọi thao tác đều đi qua các hàm này → tự lưu
 let lastRender=performance.now();
 {const _rr=rerender,_r=render,_t=toast,_c=closeMd;
- rerender=(...a)=>{_rr(...a);lastRender=performance.now();schedulePersist()};
- render=(...a)=>{_r(...a);lastRender=performance.now();schedulePersist()};
+ rerender=(...a)=>{_rr(...a);lastRender=performance.now();schedulePersist();watchMonths()};
+ render=(...a)=>{_r(...a);lastRender=performance.now();schedulePersist();watchMonths()};
+ setInterval(watchMonths,1000);
  toast=(...a)=>{_t(...a);schedulePersist()};closeMd=(...a)=>{_c(...a);schedulePersist()};}
 /* ----- Ghi đè các phần chỉ có ở bản demo ----- */
 function notify(to,text,it){if(!to||to===ME())return;S.notif.unshift({nid:nid('n'),to,from:ME(),text,id:it?.id,at:new Date(),read:false})}
@@ -5286,12 +5385,36 @@ async function imgBlob(file,max=1600){
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);return await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
 }
 const slug=s=>String(s||'tep').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'tep';
-async function uploadImg(file,name){
+async function uploadImg(file,name,opt){
   const isImg=/^image\//.test(file.type||'');const body=isImg?await imgBlob(file):file;
   const ext=isImg?'jpg':((file.name||'').split('.').pop()||'bin').toLowerCase();
-  const path=`${NOW.getFullYear()}-${p2(NOW.getMonth()+1)}/${nid("img")}-${slug(name)}.${ext}`;
-  const {error}=await SB.storage.from('uploads').upload(path,body,{contentType:isImg?'image/jpeg':(file.type||'application/octet-stream'),upsert:false});
-  if(error)throw error;return SB.storage.from('uploads').getPublicUrl(path).data.publicUrl;
+  const jobs=[
+    [/^(vo-hoc-bu|hoc-bu)/i,'Hoc-bu'],
+    [/^(minh-chung-kem-nhom|zoom-)/i,'Kem-nhom'],
+    [/^(vo-kem|minh-chung-kem)/i,'Kem-hoc-sinh'],
+    [/^kiem-tra-dau-vao/i,'Kiem-tra-dau-vao'],
+    [/^chuyen-mon/i,'Chuyen-mon'],
+    [/^(truc|vo-ghi|bao-cao-truc)/i,'Truc-lop'],
+    [/^(dung-lop|gv-)/i,'Dung-lop'],
+    [/^gia-su/i,'Gia-su'],
+    [/^(soan-de|de-)/i,'Soan-de']
+  ];
+  const job=opt?.viec?slug(opt.viec).replace(/^\.+$/,'Khac'):
+    (jobs.find(([prefix])=>prefix.test(name))?.[1]||'Khac');
+  const dateVN=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+  const filename=`${nid('img')}-${slug(name)}.${ext}`;
+  const options={contentType:isImg?'image/jpeg':(file.type||'application/octet-stream'),upsert:false};
+  let bucket=SB.storage.from('minh-chung');
+  let path=`${dateVN}/${job}/${filename}`;
+  let {error}=await bucket.upload(path,body,options);
+  if(error&&([error.status,error.statusCode].some(code=>/^(403|404)$/.test(code))||
+    /bucket not found|row-level security/i.test(error.message||''))){
+    bucket=SB.storage.from('uploads');
+    path=`${NOW.getFullYear()}-${p2(NOW.getMonth()+1)}/${filename}`;
+    ({error}=await bucket.upload(path,body,options));
+  }
+  if(error)throw error;
+  return bucket.getPublicUrl(path).data.publicUrl;
 }
 SAMPLE={limits:async()=>({images:true})};
 // Gọi Edge Function trên Supabase; trả {data} hoặc {err:'NO_FN'|'NO_KEY'|...}
@@ -5360,6 +5483,8 @@ function weeksOf(mk){const [y,m]=mk.split('-').map(Number);const W=[];let d=new 
 if(BOOT.seed){S.settings={startAt:new Date()};S.deRaw=D.de||{};window.__dump=()=>[...collectAll().values()];return}
 /* ----- Khởi động ----- */
 loadRecords(BOOT.records);LAST_SYNC=maxTs(BOOT.records);S.me=S.real=BOOT.me;
+// Tháng cũ (chưa tải): khung giữ chỗ để ô chọn tháng vẫn liệt kê, và không ai sinh lại buổi / xoá dữ liệu thật.
+(BOOT.oldMonths||[]).forEach(mk=>{if(MK_RE.test(mk)&&!S.months[mk]&&!S.sess[mk]){S.months[mk]=[];S.sess[mk]=[];OLD_MK.add(mk)}});
 // Lần đồng bộ đầu có thể đọc lại các hàng vừa tải trong cửa sổ thời gian chồng lấn.
 BOOT.records.forEach(r=>{if(r.j&&r.c!=='dk')BOOT_ROWS.set(r.c+'|'+r.id,r.j)});
 let lastInteraction=-Infinity,quietRenderTimer=null;
@@ -17685,6 +17810,183 @@ try{rerender()}catch(e){}
 
 }
 
+{
+(() => {
+  const route = 'kho-minh-chung';
+  const title = '📁 Kho minh chứng';
+  const canView = () => isAdmin() || window.isQLd() || isTop() ||
+    has(ME(), 'Quản trị hệ thống') || has(ME(), 'Chủ tịch');
+  const jobs = {
+    'Kem-hoc-sinh': 'Kèm học sinh',
+    'Kem-nhom': 'Kèm nhóm',
+    'Hoc-bu': 'Học bù',
+    'Truc-lop': 'Trực lớp',
+    'Dung-lop': 'Đứng lớp',
+    'Chuyen-mon': 'Chuyên môn',
+    'Kiem-tra-dau-vao': 'Kiểm tra đầu vào',
+    'Gia-su': 'Gia sư',
+    'Soan-de': 'Soạn đề',
+    'Khac': 'Khác'
+  };
+  const fold = value => value.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[-_]+/g, ' ');
+  const isFolder = entry => entry.id == null && entry.metadata == null;
+  NAV.splice(NAV.findIndex(item => item[0] === 'bao-cao') + 1, 0, [route, title, canView]);
+
+  VIEWS[route] = el => {
+    if (!canView()) {
+      el.textContent = 'Không có quyền xem';
+      return;
+    }
+    el.innerHTML = `
+      <style>
+        .kmc-layout{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:16px;align-items:start}
+        .kmc-days,.kmc-jobs,.kmc-files{display:grid;gap:8px}
+        .kmc-days{max-height:55vh;overflow:auto}
+        .kmc-jobs,.kmc-files{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr))}
+        .kmc-layout button,.kmc-layout input,.kmc-file{min-height:44px}
+        .kmc-layout button[aria-pressed="true"]{outline:2px solid;outline-offset:-2px;font-weight:700}
+        .kmc-search{display:grid;gap:4px;margin:16px 0}
+        .kmc-search input{box-sizing:border-box;width:100%}
+        .kmc-file{display:grid;gap:6px;padding:8px;overflow-wrap:anywhere;color:inherit}
+        .kmc-preview{width:100%;aspect-ratio:4/3;object-fit:contain;display:grid;place-items:center}
+        @media(max-width:600px){.kmc-layout,.kmc-jobs{grid-template-columns:minmax(0,1fr)}.kmc-days{max-height:220px}}
+      </style>
+      <div class="top"><h1>${title}</h1></div>
+      <div class="kmc-layout">
+        <aside class="card" aria-label="Ngày tải lên">
+          <h2>Ngày tải lên</h2>
+          <div class="kmc-days"></div>
+        </aside>
+        <div class="card">
+          <h2>Công việc</h2>
+          <div class="kmc-jobs"></div>
+          <label class="kmc-search">Lọc theo tên tệp
+            <input type="search" placeholder="Tên học sinh hoặc trợ giảng" disabled>
+          </label>
+          <p class="kmc-status" role="status"></p>
+          <div class="kmc-files"></div>
+        </div>
+      </div>`;
+    const bucket = SB.storage.from('minh-chung');
+    const days = el.querySelector('.kmc-days');
+    const work = el.querySelector('.kmc-jobs');
+    const files = el.querySelector('.kmc-files');
+    const status = el.querySelector('.kmc-status');
+    const filter = el.querySelector('input');
+    let selectedFiles = [], revision = 0;
+
+    async function list(path, order) {
+      const entries = [];
+      const limit = 1000;
+      for (let offset = 0; ; offset += limit) {
+        const options = {limit, sortBy: {column: 'name', order}};
+        if (offset) options.offset = offset;
+        const {data, error} = await bucket.list(path, options);
+        if (error) throw error;
+        entries.push(...data);
+        if (data.length < limit) return entries;
+      }
+    }
+
+    function addButton(parent, label, action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = label;
+      button.onclick = () => action(button);
+      parent.append(button);
+      return button;
+    }
+
+    function highlight(parent, active) {
+      for (const button of parent.children) {
+        button.setAttribute('aria-pressed', String(button === active));
+      }
+    }
+
+    function showFiles() {
+      const terms = fold(filter.value).trim().split(/\s+/);
+      const matching = selectedFiles.filter(({name}) => {
+        const searchable = fold(name);
+        return terms.every(term => searchable.includes(term));
+      });
+      files.innerHTML = matching.map(({name, path, metadata}) => {
+        const url = esc(bucket.getPublicUrl(path).data.publicUrl);
+        const ext = name.split('.').pop().toLowerCase();
+        const image = /^(jpg|jpeg|png|gif|webp|avif|bmp|svg|ico)$/.test(ext) ||
+          /^image\//.test(metadata?.mimetype || '');
+        const preview = image
+          ? `<img class="kmc-preview" src="${url}" alt="" loading="lazy">`
+          : `<span class="kmc-preview" aria-hidden="true">📄 ${esc(ext.toUpperCase())}</span>`;
+        return `<a class="kmc-file card" href="${url}" target="_blank" rel="noopener noreferrer">${preview}<span>${esc(name)}</span></a>`;
+      }).join('');
+      status.textContent = matching.length
+        ? `${matching.length} tệp`
+        : (selectedFiles.length ? 'Không tìm thấy tệp phù hợp.' : 'Thư mục chưa có tệp.');
+    }
+    filter.oninput = showFiles;
+
+    async function selectDate(name, active) {
+      const request = ++revision;
+      highlight(days, active);
+      work.replaceChildren();
+      files.replaceChildren();
+      selectedFiles = [];
+      filter.value = '';
+      filter.disabled = true;
+      status.textContent = 'Đang tải công việc…';
+      try {
+        const folders = (await list(name, 'asc')).filter(isFolder);
+        if (request !== revision || !el.isConnected) return;
+        const groups = await Promise.all(folders.map(async folder => {
+          const path = `${name}/${folder.name}`;
+          const entries = await list(path, 'asc');
+          return {name: folder.name, files: entries
+            .filter(entry => !isFolder(entry) && entry.name !== '.emptyFolderPlaceholder')
+            .map(entry => ({...entry, path: `${path}/${entry.name}`}))};
+        }));
+        if (request !== revision || !el.isConnected) return;
+        for (const group of groups) {
+          const label = Object.hasOwn(jobs, group.name) ? jobs[group.name] : group.name;
+          addButton(work, `${label} (${group.files.length})`, button => {
+            highlight(work, button);
+            selectedFiles = group.files;
+            filter.disabled = false;
+            showFiles();
+          }).setAttribute('aria-pressed', 'false');
+        }
+        status.textContent = groups.length ? 'Chọn công việc để xem tệp.' : 'Ngày này chưa có công việc.';
+      } catch {
+        if (request !== revision || !el.isConnected) return;
+        status.textContent = `Không tải được công việc ngày ${name}.`;
+        addButton(work, 'Thử lại', () => selectDate(name, active));
+      }
+    }
+
+    async function loadDates() {
+      days.replaceChildren();
+      status.textContent = 'Đang tải kho minh chứng…';
+      try {
+        const dates = (await list('', 'desc')).filter(entry =>
+          isFolder(entry) && /^\d{4}-\d{2}-\d{2}$/.test(entry.name));
+        if (!el.isConnected) return;
+        for (const {name} of dates) {
+          addButton(days, name, button => selectDate(name, button)).setAttribute('aria-pressed', 'false');
+        }
+        status.textContent = dates.length ? 'Chọn ngày để xem công việc.' : 'Kho chưa có minh chứng.';
+      } catch {
+        if (!el.isConnected) return;
+        status.textContent = 'Không tải được danh sách ngày.';
+        addButton(days, 'Thử lại', loadDates);
+      }
+    }
+    loadDates();
+  };
+})();
+
+}
+
 render();
 // Chụp trạng thái sau khi các mô-đun đã chuẩn hóa dữ liệu và dựng giao diện.
 collectAll().forEach((v,k)=>{
@@ -17700,13 +18002,23 @@ collectAll().forEach((v,k)=>{
     return bootCard('<p class="lgerr">'+(!window.supabase?'Không tải được thư viện Supabase – kiểm tra kết nối mạng.':'Chưa cấu hình Supabase.')+'</p><p class="muted">Mở file <b>config.js</b> và điền SUPABASE_URL, SUPABASE_ANON_KEY (xem HUONG-DAN.md).</p><button class="btn pri" onclick="leaveApp()">Thử lại</button>')}
   SBC=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{
     auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
-    global:{fetch:(url,init)=>{
+    global:{fetch:async(url,init)=>{
       // Khi phiên ở tab khác đổi tài khoản, hoàn tất ghi với quyền của tài khoản đang mở.
-      const target=new URL(url);
-      if(!APP_SESSION?.access_token||target.origin!==new URL(CFG.SUPABASE_URL).origin||!target.pathname.startsWith('/rest/v1/'))return fetch(url,init);
-      const headers=new Headers(init?.headers);
-      headers.set('Authorization','Bearer '+APP_SESSION.access_token);
-      return fetch(url,{...init,headers});
+      const target=new URL(url instanceof Request?url.url:url,location.href);
+      if(target.origin!==new URL(CFG.SUPABASE_URL).origin)return fetch(url,init);
+      const headers=new Headers(init?.headers??(url instanceof Request?url.headers:undefined));
+      headers.set('x-vlsn-build',String(window.VLSN_BUILD));
+      if(APP_SESSION?.access_token&&target.pathname.startsWith('/rest/v1/')){
+        headers.set('Authorization','Bearer '+APP_SESSION.access_token);
+      }
+      const response=await fetch(url,{...init,headers});
+      if(response.status===401||response.status===403){
+        try{
+          const error=await response.clone().json();
+          if(vlsnIsOldBuild(error))window.vlsnOldBuild?.();
+        }catch{}
+      }
+      return response;
     }}
   });
   wireLogin();
@@ -17717,6 +18029,195 @@ collectAll().forEach((v,k)=>{
 })();
 </script>
 
+<script>
+(() => {
+  const build = window.VLSN_BUILD;
+  const key = 'vlsn-update';
+  const retryMs = 15_000;
+  const limitMs = 5 * 60_000;
+  let state = {};
+  try {
+    state = JSON.parse(sessionStorage.getItem(key)) || {};
+  } catch {}
+  const attempts = state.attempts || {};
+  let pending = state.pending?.from === build ? state.pending : null;
+  let reloading = false;
+  let checking;
+  let retryTimer;
+  let overlay, message, reloadButton;
+
+  function saveState() {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({pending, attempts}));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function showUpdate() {
+    if (!overlay) {
+      overlay = document.createElement('dialog');
+      overlay.setAttribute('aria-labelledby', 'vlsn-update-message');
+      overlay.style.cssText = 'position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;border:0;padding:24px;background:#172517;color:#fff;align-content:center;text-align:center;font:600 20px system-ui';
+      overlay.addEventListener('cancel', event => event.preventDefault());
+      message = document.createElement('p');
+      message.id = 'vlsn-update-message';
+      reloadButton = document.createElement('button');
+      reloadButton.type = 'button';
+      reloadButton.textContent = 'Tải lại';
+      reloadButton.addEventListener('click', () => reload(true));
+      overlay.append(message, reloadButton);
+      document.body.append(overlay);
+    }
+    message.textContent = 'Đã có phiên bản mới' +
+      (pending.target ? ` (v${pending.target})` : '') + '. Đang cập nhật…';
+    if (!overlay.open) overlay.showModal();
+    reloadButton.hidden = reloading;
+  }
+
+  async function tryWithin(action, ms) {
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(action),
+        new Promise(resolve => { timer = setTimeout(resolve, ms); })
+      ]);
+    } catch {
+      // An unavailable operation must not prevent reloading.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function recentAttempts() {
+    const target = pending.target || build + 1;
+    const cutoff = Date.now() - limitMs;
+    for (const version of Object.keys(attempts)) {
+      attempts[version] = attempts[version].filter(at => at > cutoff);
+      if (!attempts[version].length) delete attempts[version];
+    }
+    return attempts[target] ??= [];
+  }
+
+  async function reload(manual = false) {
+    if (!pending || reloading) return;
+    const recent = recentAttempts();
+    if (!manual && (pending.paused || recent.length >= 3)) {
+      pending.paused = true;
+      saveState();
+      return;
+    }
+    recent.push(Date.now());
+    if (recent.length >= 3) pending.paused = true;
+    if (!saveState() && !manual) return;
+    clearTimeout(retryTimer);
+    reloading = true;
+    showUpdate();
+    await tryWithin(() => window.flushPersistNow?.(), 5_000);
+    await tryWithin(async () => {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      await registration?.update();
+    }, 5_000);
+    await tryWithin(async () => {
+      const versions = await caches.keys();
+      const target = pending.target ? 'vlsn-supa-v' + pending.target : null;
+      await Promise.all(versions
+        .filter(version => /^vlsn-supa-v\d+$/.test(version) && version !== target)
+        .map(version => caches.delete(version)));
+    }, 2_000);
+    location.reload();
+  }
+
+  function scheduleRetry() {
+    if (!pending || pending.paused || reloading || retryTimer) return;
+    retryTimer = setTimeout(async () => {
+      retryTimer = null;
+      const latest = await checkVersion();
+      if (pending && latest && (latest > build || pending.rejected)) await reload();
+      scheduleRetry();
+    }, retryMs);
+  }
+
+  function requireUpdate(target, rejected = false, activated = false) {
+    const previous = pending;
+    const next = Math.max(previous?.target || 0, target || 0);
+    pending = {
+      from: build,
+      target: next,
+      rejected: rejected || !!previous?.rejected,
+      paused: !!previous?.paused && (next || build + 1) === (previous.target || build + 1)
+    };
+    showUpdate();
+    if (!previous || pending.target > previous.target || activated || (rejected && !previous.rejected)) {
+      void reload();
+    }
+    scheduleRetry();
+  }
+
+  function checkVersion() {
+    if (checking) return checking;
+    const previous = pending;
+    checking = (async () => {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 10_000);
+      try {
+        const response = await fetch('./version.json?t=' + Date.now(), {cache: 'no-store', signal: abort.signal});
+        if (!response.ok) return;
+        const {build: latest} = await response.json();
+        if (!Number.isSafeInteger(latest) || latest < 1) return;
+        if (latest > build) {
+          requireUpdate(latest);
+        } else if (pending && pending === previous && !pending.rejected && !reloading) {
+          clearTimeout(retryTimer);
+          retryTimer = null;
+          pending = null;
+          overlay.close();
+          saveState();
+        }
+        return latest;
+      } catch {
+        // An offline or invalid manifest does not trigger a reload.
+      } finally {
+        clearTimeout(timer);
+        checking = null;
+      }
+    })();
+    return checking;
+  }
+
+  window.vlsnOldBuild = () => {
+    requireUpdate(0, true);
+    void checkVersion();
+  };
+  const workers = navigator.serviceWorker;
+  workers?.addEventListener('controllerchange', async () => {
+    const controller = workers.controller;
+    if (!controller) return;
+    const channel = new MessageChannel();
+    const latest = await tryWithin(() => new Promise(resolve => {
+      channel.port1.onmessage = event => resolve(event.data);
+      controller.postMessage('VLSN_BUILD', [channel.port2]);
+    }), 1_000);
+    channel.port1.close();
+    if (Number.isSafeInteger(latest) && latest > build) requireUpdate(latest, false, true);
+    else void checkVersion();
+  });
+
+  if (pending) {
+    showUpdate();
+    scheduleRetry();
+  }
+  void checkVersion();
+  setInterval(checkVersion, 120_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void checkVersion();
+  });
+  window.addEventListener('focus', checkVersion);
+  window.addEventListener('online', checkVersion);
+})();
+
+</script>
 <script>
 (function(){
   var K='vlsn_xem_tu_cach';
@@ -17753,4 +18254,4 @@ collectAll().forEach((v,k)=>{
 </body>
 </html>
 
-<script>if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+<script>if('serviceWorker' in navigator&&window.isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
