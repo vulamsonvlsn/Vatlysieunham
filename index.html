@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=37;</script>
+<script>window.VLSN_BUILD=38;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -2395,10 +2395,10 @@ VIEWS['dao-tao']=el=>{
   const admin=isAdmin()||cmManage('daotao'),me=ME(),L=dtSessions(DT.month),all=admin||scopeHasAll('daotao',me);
   const months=[...new Set([...Object.keys(S.months),'2026-12'])].sort();
   const mo=`<select class="f" id="dm" aria-label="Chọn tháng">${months.map(k=>`<option value="${k}" ${k===DT.month?'selected':''}>Tháng ${+k.slice(5)}/${k.slice(0,4)}</option>`).join('')}</select>`;
-  const P=dtPeople();
+  const P0=dtPeople();
   if(all){
     el.innerHTML=head('Đào tạo sáng thứ 2',`${L.length} buổi trong tháng (thứ 2 từ ngày 1–28). ${admin?'Thầy điền chủ đề, link video và điểm danh.':'Chỉ xem.'} Vắng thì học bù qua video, hạn hết ngày hôm sau.`,mo)+
-    L.map(s=>{const past=s.date<=NOW;const co=P.filter(n=>s.att[n]?.co).length;
+    L.map(s=>{const P=[...new Set([...P0,...Object.keys(s.att||{}).filter(n=>byName[n])])];const past=s.date<=NOW;const co=P.filter(n=>s.att[n]?.co).length;
       return `<div class="grp"><div class="gh"><b>${THU_FULL[thuOf(s.date)]} ${fd(s.date)}</b><span class="muted">${past?`${co}/${P.length} có mặt`:'Sắp tới'}</span></div>
       <div class="fm" style="margin-bottom:10px"><label>Chủ đề<input class="f dt-cd" data-s="${s.id}" value="${esc(s.chude)}" ${admin?'':'readonly'} placeholder="Chủ đề buổi đào tạo"></label><label>Link video đào tạo<input class="f dt-vd" data-s="${s.id}" value="${esc(s.video)}" ${admin?'':'readonly'} placeholder="Dán link video (Drive / YouTube)"></label></div>
       ${past?`<div class="tw"><table><thead><tr><th>Thành viên</th><th>Có mặt</th><th>Giờ đến</th><th>Lý do vắng</th><th>Minh chứng học bù</th><th>Trạng thái</th></tr></thead><tbody>
