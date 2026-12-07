@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=38;</script>
+<script>window.VLSN_BUILD=39;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -3662,8 +3662,10 @@ const baiName=id=>{if(!id)return '—';if(String(id).includes('#')){const it=ltI
 // ngày của cột sổ: "9" hoặc "7.2" (ngày 7, ca 2)
 const dayNo=v=>{const n=parseInt(String(v||''),10);return isNaN(n)?null:n};
 const caNo=(so,i)=>{const v=String(so.days[i]||'');if(v.includes('.'))return Math.max(0,(+v.split('.')[1]||1)-1);return so.days.slice(0,i).filter(x=>dayNo(x)===dayNo(v)).length};
-const buoiLab=(so,i)=>{const d=dayNo(so.days[i]);if(!d)return 'buổi '+(i+1);const two=so.days.filter(x=>dayNo(x)===d).length>1;return p2(d)+'/11'+(two?' ca '+(caNo(so,i)+1):'')};
-const missDate=(so,i)=>dayNo(so.days[i])?new Date(2026,10,dayNo(so.days[i])):null;
+const buoiLab=(so,i)=>{const d=dayNo(so.days[i]);if(!d)return 'buổi '+(i+1);const two=so.days.filter(x=>dayNo(x)===d).length>1;const dd=soDayDate(so,i);return p2(d)+'/'+p2(dd?dd.getMonth()+1:+String((so&&so.mk)||S.month||'').slice(5)||11)+(two?' ca '+(caNo(so,i)+1):'')};
+/* 07/12: ngày buổi học theo tháng của sổ (so.mk), không gán cứng tháng 11 */
+const soDayDate=(so,i)=>{const day=dayNo(so&&so.days&&so.days[i]);if(!day)return null;const mk=String((so&&so.mk)||S.month||iso(NOW).slice(0,7));const [y,m]=mk.split('-').map(Number);if(!y||!m)return null;const d=new Date(y,m-1,day);return d.getMonth()===m-1?d:null};
+const missDate=(so,i)=>soDayDate(so,i);
 const missSess=(c,so,i)=>{const d=missDate(so,i);if(!d)return null;const same=clsSess(c).filter(x=>+day0(x.date)===+d);const k=caNo(so,i);return same[k]||same[0]||null};
 const missBai=(c,so,i)=>{const L0=ltOn(c,missDate(so,i));return L0[0]?.k||planBai(missSess(c,so,i))};
 // các buổi nghỉ của học sinh (chưa học bù, hoặc đang gắn với buổi kèm kid)
@@ -3823,7 +3825,7 @@ function hbConfirmSo(c,student,i){
 function hbModal(c,st,i){
   if(!canEditSo(c)&&canOfficeHocBuSo(c))return hbConfirmSo(c,st,i);
   const so=S.so[c.ten],hb=st.hb[i]||{},has=!!st.hb[i],full=fullHS(st);const from=hb.from||(['v','p'].includes(st.att[i])?st.att[i]:'v');
-  const bd=dayNo(so.days[i])?new Date(2026,10,dayNo(so.days[i]),23,59):null;
+  const bd=(()=>{const x=soDayDate(so,i);if(x)x.setHours(23,59);return x})();
   const mb=missBai(c,so,i);const K=kemOfHS(st,c);
   const md0=missDate(so,i)||day0(NOW);
   // các buổi của lớp khác học đúng nội dung này (theo lộ trình), từ ngày nghỉ trở đi
