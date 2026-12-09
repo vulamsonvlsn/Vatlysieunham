@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=41;</script>
+<script>window.VLSN_BUILD=42;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -5094,7 +5094,7 @@ const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
 S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
-const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk'];
+const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','ktThang'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
   cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
@@ -8609,7 +8609,7 @@ window.hmLinkModal=hmLinkModal;
     w.__colf=1;VIEWS[k]=w};
   /* mã trang được nạp sau khi đăng nhập – chờ đến khi có VIEWS rồi gắn, gắn lại nếu bị thay */
   const tick=()=>{try{if(typeof VIEWS==='undefined')return;let did=false;
-    for(const k of ['hs-moi','hs-nghi']){if(typeof VIEWS[k]==='function'&&!VIEWS[k].__colf){wrap(k,k);did=true}}
+    for(const k of ['hs-moi','hs-nghi','tp-kt-bai']){if(typeof VIEWS[k]==='function'&&!VIEWS[k].__colf){wrap(k,k);did=true}}
     if(did&&/^#?(hs-moi|hs-nghi)/.test(location.hash)&&typeof rerender==='function')rerender()}catch(e){}};
   tick();setInterval(tick,1000);
 }catch(e){console.warn('bộ lọc cột',e)}})();
@@ -9975,9 +9975,64 @@ VIEWS['tp-chuyen-lop']=el=>{el.innerHTML=head('Học sinh chuyển lớp',`Các 
     el.insertAdjacentHTML('beforeend',card(`⇄ ${A.length} lượt chuyển lớp`,tbl(['Ngày','Học sinh','Từ lớp → Sang lớp','Ghi chú'],rows,'Chưa có học sinh chuyển lớp trong tháng')))})};
 
 window.__tp27={isHead,GROUPS,grp,cap,clsOf,toD,inMon,num,gvN,tbl,card,safe,siRows};
+/* 08/12: Thống kê số bài kiểm tra từng lớp theo tháng (mẫu "SỐ BÀI THEO THÁNG" của báo cáo điểm kiểm tra).
+   Tối đa 4 bài 15 phút + 1 bài 50 phút; chỉ tính bài đã có điểm (ít nhất 1 học sinh có điểm).
+   Sổ trên web chỉ giữ tháng hiện tại → số liệu được chốt vào kv 'ktThang' mỗi khi trưởng phòng / NV QL / quản trị mở web,
+   nên sang tháng mới vẫn xem lại được tháng trước. Bắt đầu từ 12/2026. */
+const KT_FROM='2026-12';
+const KTV={m:'',cs:''};
+const ktCan=()=>{try{return isHead()||isTop()||isAdmin()}catch(e){return false}};
+const ktWriter=()=>{try{return ktCan()||(window.isQLd&&window.isQLd())}catch(e){return false}};
+const ktSc=x=>!!x&&String(x.d==null?'':x.d).trim()!=='';
+function ktNow(){const out={};
+  for(const [cls,so] of Object.entries(S.so||{})){if(!so||!so.mk||so.mk<KT_FROM)continue;const st=so.st||[];
+    const k15=[];for(let i=0;i<4;i++)if(st.some(s=>ktSc(s.k15&&s.k15[i])))k15.push([i+1,String((so.k15Ng||[])[i]||'')]);
+    const k50=st.some(s=>ktSc(s.k50&&s.k50[0]))?[[1,String((so.k50Ng||[])[0]||'')]]:[];
+    (out[so.mk]||(out[so.mk]={}))[cls]={cs:grp(clsOf(cls)),k15,k50}}
+  return out}
+function ktSave(){if(!ktWriter())return false;const now=ktNow();S.ktThang=S.ktThang&&typeof S.ktThang==='object'?S.ktThang:{};let ch=false;
+  for(const [mk,m] of Object.entries(now)){const old=(S.ktThang[mk]&&S.ktThang[mk].cls)||{};const merged={...old,...m};
+    if(JSON.stringify(old)!==JSON.stringify(merged)){S.ktThang[mk]={at:new Date().toISOString(),cls:merged};ch=true}}
+  if(ch)schedP();return ch}
+function ktData(){const D={};const K=S.ktThang&&typeof S.ktThang==='object'?S.ktThang:{};
+  for(const [mk,v] of Object.entries(K))if(mk>=KT_FROM&&v&&v.cls)D[mk]={at:v.at,cls:{...v.cls}};
+  for(const [mk,m] of Object.entries(ktNow())){D[mk]=D[mk]||{at:'',cls:{}};Object.assign(D[mk].cls,m);D[mk].live=true}
+  return D}
+S.ktThang=S.ktThang||{};
+setTimeout(()=>{try{ktSave()}catch(e){console.warn('chốt thống kê bài KT',e)}},0);
+setInterval(()=>{try{ktSave()}catch(e){}},10*60*1000);
+const ktMl=mk=>mk?mk.slice(5)+'/'+mk.slice(0,4):'';
+const ktNg=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?` (${m[3]}/${m[2]})`:''};
+const ktSum=cls=>{const L=Object.values(cls);const n15=x=>x.k15.length,n50=x=>x.k50.length;
+  return {n:L.length,du:L.filter(x=>n15(x)>=4&&n50(x)>=1).length,thieu:L.filter(x=>n15(x)+n50(x)>0&&!(n15(x)>=4&&n50(x)>=1)).length,chua:L.filter(x=>n15(x)+n50(x)===0).length,t15:L.filter(x=>n15(x)<4).length,t50:L.filter(x=>n50(x)<1).length}};
+VIEWS['tp-kt-bai']=el=>{el.innerHTML=head('Thống kê bài kiểm tra','Số bài kiểm tra từng lớp theo tháng – tối đa <b>4 bài 15 phút + 1 bài 50 phút</b>, chỉ tính bài đã có điểm. Tính từ tháng 12/2026; tháng hiện tại cập nhật trực tiếp từ sổ theo dõi, các tháng trước giữ số liệu đã chốt.');
+  safe('Thống kê bài kiểm tra',el,()=>{
+    try{ktSave()}catch(e){}
+    const D=ktData();const months=Object.keys(D).sort().reverse();
+    if(!months.length){el.insertAdjacentHTML('beforeend',card('Chưa có dữ liệu','<div class="muted">Chưa có sổ theo dõi nào từ tháng 12/2026.</div>'));return}
+    if(!D[KTV.m])KTV.m=months[0];
+    const sumRows=months.map(mk=>{const s=ktSum(D[mk].cls);return `<tr${mk===KTV.m?' style="background:#F3F8EC"':''}><td><button class="lnk2" data-ktm="${mk}"><b>${ktMl(mk)}</b></button>${D[mk].live?' <span class="muted" style="font-size:12px">(đang cập nhật)</span>':''}</td><td class="n">${s.n}</td><td class="n">${s.du}</td><td class="n">${s.thieu}</td><td class="n">${s.chua}</td><td class="n">${s.t15}</td><td class="n">${s.t50}</td></tr>`}).join('');
+    el.insertAdjacentHTML('beforeend',card('📊 Tổng hợp theo tháng',`<div class="tw"><table class="slq-t"><thead><tr><th scope="col">Tháng</th><th scope="col">Số lớp</th><th scope="col">Đủ bài (4 + 1)</th><th scope="col">Có bài nhưng còn thiếu</th><th scope="col">Chưa có bài nào</th><th scope="col">Lớp thiếu bài 15 phút</th><th scope="col">Lớp thiếu bài 50 phút</th></tr></thead><tbody>${sumRows}</tbody></table></div>`));
+    const M=D[KTV.m];const ord=g=>{const i=GROUPS.indexOf(g);return i<0?99:i};
+    let L=Object.entries(M.cls).map(([cls,x])=>({cls,...x})).sort((a,b)=>ord(a.cs)-ord(b.cs)||a.cls.localeCompare(b.cls,'vi',{numeric:true}));
+    const css=[...new Set(L.map(x=>x.cs))].sort((a,b)=>ord(a)-ord(b));
+    if(KTV.cs&&!css.includes(KTV.cs))KTV.cs='';if(KTV.cs)L=L.filter(x=>x.cs===KTV.cs);
+    const pill=(a,b)=>`<span class="pill ${a>=b?'s-done':a>0?'s-doing':'s-late'}">${a}/${b}</span>`;
+    const rows=L.map(x=>{const a=x.k15.length,b=x.k50.length,t=a+b;const thieu=[a<4?`${4-a} bài 15 phút`:'',b<1?'bài 50 phút':''].filter(Boolean).join(' + ')||'✓ Đủ bài';
+      const co=[...x.k15.map(([i,ng])=>`15p bài ${i}${ktNg(ng)}`),...x.k50.map(([i,ng])=>`50p${ktNg(ng)}`)].join(', ')||'—';
+      const so=S.so&&S.so[x.cls]&&S.so[x.cls].mk===KTV.m;
+      return `<tr><td>${esc(x.cs)}</td><td><b>${esc(x.cls)}</b></td><td class="n">${pill(a,4)}</td><td class="n">${pill(b,1)}</td><td class="n">${pill(t,5)}</td><td>${esc(thieu)}</td><td style="font-size:12.5px">${esc(co)}</td><td>${so?`<button class="btn sm" style="white-space:nowrap" data-ktso="${esc(x.cls)}">📒 Mở sổ</button>`:'<span class="muted">—</span>'}</td></tr>`}).join('');
+    el.insertAdjacentHTML('beforeend',`<div class="row" style="gap:8px;margin:14px 0 8px;flex-wrap:wrap;align-items:center"><b>Tháng</b><select class="f" id="ktM" style="width:auto">${months.map(m=>`<option value="${m}" ${m===KTV.m?'selected':''}>${ktMl(m)}</option>`).join('')}</select><select class="f" id="ktCs" style="width:auto"><option value="">Tất cả cơ sở</option>${css.map(c=>`<option ${c===KTV.cs?'selected':''}>${esc(c)}</option>`).join('')}</select><span class="muted" style="font-size:12.5px">${M.live?'Đang cập nhật trực tiếp từ sổ':'Số liệu chốt lúc '+(M.at?new Date(M.at).toLocaleString('vi-VN'):'—')}</span></div>
+      <div class="card tw" style="padding:0"><table class="hm-t"><thead><tr><th>Cơ sở</th><th>Lớp</th><th>Bài 15 phút (tối đa 4)</th><th>Bài 50 phút (tối đa 1)</th><th>Tổng số bài (tối đa 5)</th><th>Còn thiếu</th><th>Các bài đã có</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="muted" style="padding:14px">Không có lớp.</td></tr>'}</tbody></table></div>`);
+    el.querySelectorAll('[data-ktm]').forEach(b=>b.onclick=()=>{KTV.m=b.dataset.ktm;rerender()});
+    const sm=el.querySelector('#ktM');if(sm)sm.onchange=()=>{KTV.m=sm.value;rerender()};
+    const sc=el.querySelector('#ktCs');if(sc)sc.onchange=()=>{KTV.cs=sc.value;rerender()};
+    el.querySelectorAll('[data-ktso]').forEach(b=>b.onclick=()=>{try{if(typeof SOV==='object'){SOV.cls=b.dataset.ktso;SOV.open=true}}catch(e){}location.hash='so-web';rerender()});
+  })};
+window.__kt={ktNow,ktSave,ktData};
 /* menu: nhóm Công việc, ngay sau Điểm danh / Cảnh báo – chỉ trưởng phòng quản lý */
 try{if(typeof NAV!=='undefined'&&!NAV.some(n=>n[0]==='tp-si-so')){let j=NAV.findIndex(n=>n[0]==='canh-bao');if(j<0)j=NAV.findIndex(n=>n[0]==='diem-danh');j=j>=0?j+1:NAV.length;
-  NAV.splice(j,0,['tp-si-so','Thống kê sĩ số',isHead],['tp-hs-vao','HS mới dự kiến vào lớp',isHead])/* 07/12: bỏ 'HS đăng ký mới' và 'HS nghỉ trong tháng' khỏi Công việc */}}catch(e){console.error('NAV trưởng phòng QL',e)}
+  NAV.splice(j,0,['tp-si-so','Thống kê sĩ số',isHead],['tp-hs-vao','HS mới dự kiến vào lớp',isHead],['tp-kt-bai','Thống kê bài kiểm tra',ktCan])/* 07/12: bỏ 'HS đăng ký mới' và 'HS nghỉ trong tháng' khỏi Công việc */}}catch(e){console.error('NAV trưởng phòng QL',e)}
 try{renderNav();render();if(typeof mobBar==='function')mobBar()}catch(e){}
 }catch(e){console.error('Nâng cấp 26/11 trưởng phòng QL – công việc lượt 1',e)}})();
 
