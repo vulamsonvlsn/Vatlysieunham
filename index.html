@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=47;</script>
+<script>window.VLSN_BUILD=48;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -18417,7 +18417,9 @@ try{rerender()}catch(e){}
       (S.months[S.month] || []).find(c => c.ten === name)?.coso;
     const book = {name, month: month + '/' + year, campus};
     const former = new Set((so.quit || []).map(entry => entry.st?.id));
-    const students = stCT(so).filter(st => !former.has(st.id));
+    // Học sinh chưa vào lớp (chưa được điểm danh buổi nào) thì chưa đưa vào ảnh.
+    const joined = st => (st.att || []).some(x => x && x !== 'new');
+    const students = stCT(so).filter(st => !former.has(st.id) && joined(st));
     const cols = columns(so, students);
     const definitions = [
       {name: 'BTVN', title: 'BÀI TẬP VỀ NHÀ', select: col => col.kind === 'bt'},
