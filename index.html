@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=42;</script>
+<script>window.VLSN_BUILD=43;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -5094,7 +5094,7 @@ const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
 S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
-const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','ktThang'];
+const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','ktThang','ktNote'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
   cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
@@ -9980,8 +9980,17 @@ window.__tp27={isHead,GROUPS,grp,cap,clsOf,toD,inMon,num,gvN,tbl,card,safe,siRow
    Sổ trên web chỉ giữ tháng hiện tại → số liệu được chốt vào kv 'ktThang' mỗi khi trưởng phòng / NV QL / quản trị mở web,
    nên sang tháng mới vẫn xem lại được tháng trước. Bắt đầu từ 12/2026. */
 const KT_FROM='2026-12';
+/* 11/12: schedP không nằm trong phạm vi khối này – gọi thẳng hàm lưu chung */
+const ktP=()=>{try{if(typeof schedulePersistSafe==='function')schedulePersistSafe();else if(typeof schedP==='function')schedP()}catch(e){console.warn('lưu thống kê bài KT',e)}};
 const KTV={m:'',cs:''};
-const ktCan=()=>{try{return isHead()||isTop()||isAdmin()}catch(e){return false}};
+/* 11/12: mở cho toàn bộ nhân viên phòng quản lý */
+const ktCan=()=>{try{return isHead()||isTop()||isAdmin()||!!(window.isQLd&&window.isQLd())}catch(e){return false}};
+/* 11/12: note từng lớp/tháng – ai đã gửi bài kiểm tra; mọi người có quyền xem trang đều ghi và xem được của nhau. kv 'ktNote' = {mk:{lớp:{t,by,at}}} */
+S.ktNote=S.ktNote&&typeof S.ktNote==='object'?S.ktNote:{};
+const ktNoteOf=(mk,cls)=>{const m=S.ktNote&&S.ktNote[mk];return (m&&m[cls])||null};
+function ktNoteSave(mk,cls,t){if(!ktCan())return false;if(!S.ktNote||typeof S.ktNote!=='object')S.ktNote={};const cur=ktNoteOf(mk,cls);t=String(t||'').trim();if((cur?cur.t:'')===t)return false;
+  const m=S.ktNote[mk]||(S.ktNote[mk]={});if(t)m[cls]={t,by:(()=>{try{return ME()||''}catch(e){return ''}})(),at:new Date().toISOString()};else delete m[cls];ktP();return true}
+const ktNoteMeta=n=>n&&n.by?`<div class="muted" style="font-size:11.5px;margin-top:3px">${esc(n.by)}${n.at?' · '+(d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'))(new Date(n.at)):''}</div>`:'';
 const ktWriter=()=>{try{return ktCan()||(window.isQLd&&window.isQLd())}catch(e){return false}};
 const ktSc=x=>!!x&&String(x.d==null?'':x.d).trim()!=='';
 function ktNow(){const out={};
@@ -9993,7 +10002,7 @@ function ktNow(){const out={};
 function ktSave(){if(!ktWriter())return false;const now=ktNow();S.ktThang=S.ktThang&&typeof S.ktThang==='object'?S.ktThang:{};let ch=false;
   for(const [mk,m] of Object.entries(now)){const old=(S.ktThang[mk]&&S.ktThang[mk].cls)||{};const merged={...old,...m};
     if(JSON.stringify(old)!==JSON.stringify(merged)){S.ktThang[mk]={at:new Date().toISOString(),cls:merged};ch=true}}
-  if(ch)schedP();return ch}
+  if(ch)ktP();return ch}
 function ktData(){const D={};const K=S.ktThang&&typeof S.ktThang==='object'?S.ktThang:{};
   for(const [mk,v] of Object.entries(K))if(mk>=KT_FROM&&v&&v.cls)D[mk]={at:v.at,cls:{...v.cls}};
   for(const [mk,m] of Object.entries(ktNow())){D[mk]=D[mk]||{at:'',cls:{}};Object.assign(D[mk].cls,m);D[mk].live=true}
@@ -10021,12 +10030,14 @@ VIEWS['tp-kt-bai']=el=>{el.innerHTML=head('Thống kê bài kiểm tra','Số b�
     const rows=L.map(x=>{const a=x.k15.length,b=x.k50.length,t=a+b;const thieu=[a<4?`${4-a} bài 15 phút`:'',b<1?'bài 50 phút':''].filter(Boolean).join(' + ')||'✓ Đủ bài';
       const co=[...x.k15.map(([i,ng])=>`15p bài ${i}${ktNg(ng)}`),...x.k50.map(([i,ng])=>`50p${ktNg(ng)}`)].join(', ')||'—';
       const so=S.so&&S.so[x.cls]&&S.so[x.cls].mk===KTV.m;
-      return `<tr><td>${esc(x.cs)}</td><td><b>${esc(x.cls)}</b></td><td class="n">${pill(a,4)}</td><td class="n">${pill(b,1)}</td><td class="n">${pill(t,5)}</td><td>${esc(thieu)}</td><td style="font-size:12.5px">${esc(co)}</td><td>${so?`<button class="btn sm" style="white-space:nowrap" data-ktso="${esc(x.cls)}">📒 Mở sổ</button>`:'<span class="muted">—</span>'}</td></tr>`}).join('');
+      return `<tr><td>${esc(x.cs)}</td><td><b>${esc(x.cls)}</b></td><td>${(()=>{const n=ktNoteOf(KTV.m,x.cls);return `<textarea class="f" data-ktnote="${esc(x.cls)}" rows="2" placeholder="VD: 15p bài 2 – Linh gửi 12/12" aria-label="Note – ${esc(x.cls)}" style="min-width:200px;width:100%;font-size:12.5px;padding:4px 6px;resize:vertical;line-height:1.35">${esc(n?n.t:'')}</textarea>${ktNoteMeta(n)}`})()}</td><td class="n">${pill(a,4)}</td><td class="n">${pill(b,1)}</td><td class="n">${pill(t,5)}</td><td>${esc(thieu)}</td><td style="font-size:12.5px">${esc(co)}</td><td>${so?`<button class="btn sm" style="white-space:nowrap" data-ktso="${esc(x.cls)}">📒 Mở sổ</button>`:'<span class="muted">—</span>'}</td></tr>`}).join('');
     el.insertAdjacentHTML('beforeend',`<div class="row" style="gap:8px;margin:14px 0 8px;flex-wrap:wrap;align-items:center"><b>Tháng</b><select class="f" id="ktM" style="width:auto">${months.map(m=>`<option value="${m}" ${m===KTV.m?'selected':''}>${ktMl(m)}</option>`).join('')}</select><select class="f" id="ktCs" style="width:auto"><option value="">Tất cả cơ sở</option>${css.map(c=>`<option ${c===KTV.cs?'selected':''}>${esc(c)}</option>`).join('')}</select><span class="muted" style="font-size:12.5px">${M.live?'Đang cập nhật trực tiếp từ sổ':'Số liệu chốt lúc '+(M.at?new Date(M.at).toLocaleString('vi-VN'):'—')}</span></div>
-      <div class="card tw" style="padding:0"><table class="hm-t"><thead><tr><th>Cơ sở</th><th>Lớp</th><th>Bài 15 phút (tối đa 4)</th><th>Bài 50 phút (tối đa 1)</th><th>Tổng số bài (tối đa 5)</th><th>Còn thiếu</th><th>Các bài đã có</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="muted" style="padding:14px">Không có lớp.</td></tr>'}</tbody></table></div>`);
+      <div class="card tw" style="padding:0"><table class="hm-t"><thead><tr><th>Cơ sở</th><th>Lớp</th><th>Note – ai đã gửi bài kiểm tra</th><th>Bài 15 phút (tối đa 4)</th><th>Bài 50 phút (tối đa 1)</th><th>Tổng số bài (tối đa 5)</th><th>Còn thiếu</th><th>Các bài đã có</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="9" class="muted" style="padding:14px">Không có lớp.</td></tr>'}</tbody></table></div>`);
     el.querySelectorAll('[data-ktm]').forEach(b=>b.onclick=()=>{KTV.m=b.dataset.ktm;rerender()});
     const sm=el.querySelector('#ktM');if(sm)sm.onchange=()=>{KTV.m=sm.value;rerender()};
     const sc=el.querySelector('#ktCs');if(sc)sc.onchange=()=>{KTV.cs=sc.value;rerender()};
+    el.querySelectorAll('[data-ktnote]').forEach(t=>{const mk=KTV.m;const save=show=>{clearTimeout(t._t);if(ktNoteSave(mk,t.dataset.ktnote,t.value)){const n=ktNoteOf(mk,t.dataset.ktnote);const meta=t.nextElementSibling&&t.nextElementSibling.classList.contains('muted')?t.nextElementSibling:null;if(meta)meta.remove();t.insertAdjacentHTML('afterend',ktNoteMeta(n));if(show)toast('Đã lưu note – '+t.dataset.ktnote)}};
+      t.oninput=()=>{clearTimeout(t._t);t._t=setTimeout(()=>save(false),1000)};t.onchange=()=>save(true);t.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();t.blur()}}});
     el.querySelectorAll('[data-ktso]').forEach(b=>b.onclick=()=>{try{if(typeof SOV==='object'){SOV.cls=b.dataset.ktso;SOV.open=true}}catch(e){}location.hash='so-web';rerender()});
   })};
 window.__kt={ktNow,ktSave,ktData};
