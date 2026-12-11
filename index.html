@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=46;</script>
+<script>window.VLSN_BUILD=47;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -18237,7 +18237,7 @@ try{rerender()}catch(e){}
       return {value: absent || noData ? 'Vắng' : '—', muted: true};
     }
 
-    const nameWidth = 186, numberWidth = 40, scoreWidth = 64;
+    const nameWidth = 206, numberWidth = 0, scoreWidth = 64;
     const gridWidth = width - 2 * margin;
     const scoreCount = groups.reduce((total, group) => total + group.cols.length, 0);
     const noteWidth = (gridWidth - nameWidth - numberWidth - scoreCount * scoreWidth) / groups.length;
@@ -18313,7 +18313,6 @@ try{rerender()}catch(e){}
 
     fill(margin, 221, gridWidth, bodyY - 221, '#edf7f0');
     font(17, 700);
-    text('#', margin + numberWidth / 2, 255, dark, 'center');
     text('Học sinh', margin + numberWidth + 10, 255, dark);
     layout.forEach(group => {
       fill(group.x, 221, group.end - group.x, 31, green);
@@ -18336,8 +18335,6 @@ try{rerender()}catch(e){}
       const mid = y + height / 2;
       if (number % 2 === 0) fill(margin, y, gridWidth, height, '#fafdfb');
       fill(margin, y, gridWidth, 1, '#dce7df');
-      font(16);
-      text(String(number), margin + numberWidth / 2, mid, gray, 'center');
       font(18, 700);
       name.forEach((line, i) => text(line, margin + numberWidth + 10, mid + 22 * (i - (name.length - 1) / 2)));
       layout.forEach((group, j) => {
