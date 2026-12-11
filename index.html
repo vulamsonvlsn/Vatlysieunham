@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=48;</script>
+<script>window.VLSN_BUILD=49;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -423,6 +423,13 @@ body.mob :is(input,select,textarea){font-size:16px!important}
 @media (max-width:760px){
  #md .fm{grid-template-columns:minmax(0,1fr)}
  #md label,#md #stSet{min-width:0;max-width:100%}
+}
+/* v49: cửa sổ chi tiết trên điện thoại – vuốt cuộn được, nút cuối không bị thanh dưới che */
+@media (max-width:760px){
+ body.mob .ov:not(:has(.frWeek)){z-index:55;padding:calc(10px + env(safe-area-inset-top)) 8px calc(40px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+ body.mob .ov>.md{padding:16px 14px;margin-bottom:calc(40px + env(safe-area-inset-bottom))}
+ body.mob:has(.ov.on) #main{overflow:hidden}
+ body.mob .toast{bottom:calc(84px + env(safe-area-inset-bottom));z-index:70}
 }
 </style>
 </head>
@@ -945,7 +952,7 @@ function whoRoles(){const v=byName[S.me].vt;
   $('#whoRoles').innerHTML=v.length>1?`<label for="vmSel" style="display:block;font-size:11.5px;color:#A9B3A0;margin:2px 0 4px">Xem giao diện với vai trò</label><select id="vmSel" class="vmsel">${v.map(r=>`<option ${r===S.viewAs?'selected':''} value="${esc(r)}">${esc(r)}</option>`).join('')}</select>`:'';
   const sel=$('#vmSel');if(sel)sel.onchange=()=>{S.viewAs=sel.value;try{localStorage.setItem('vlsn-view-'+S.me,S.viewAs)}catch(e){}whoRoles();location.hash='';render();toast('Đang xem với vai trò '+S.viewAs)}}
 const head=(t,p,right='')=>`<div class="top"><div><h1>${t}</h1><p>${p}</p></div><div class="row">${right}${bell()}<span id="saveSt" class="savest">✓ Đã lưu</span></div></div>`;
-function openMd(html,autoFocus=true){$('#md').classList.remove('wide');$('#md').innerHTML='<button type="button" class="mdx" title="Đóng (Esc)" aria-label="Đóng" onclick="closeMd()">✕</button>'+html;$('#ov').classList.add('on');if(!autoFocus){$('#ov').scrollTop=0;return}const f=$('#md').querySelector('textarea:not([readonly]),input:not([readonly]):not([type=file]):not([type=radio]):not([type=checkbox])');f&&f.focus()}
+function openMd(html,autoFocus=true){$('#md').classList.remove('wide');$('#md').innerHTML='<button type="button" class="mdx" title="Đóng (Esc)" aria-label="Đóng" onclick="closeMd()">✕</button>'+html;$('#ov').classList.add('on');if(!autoFocus){$('#ov').scrollTop=0;return}const f=$('#md').querySelector('textarea:not([readonly]),input:not([readonly]):not([type=file]):not([type=radio]):not([type=checkbox])');/* v49: điện thoại – không tự focus ô đầu (iPhone bung lịch chọn ngày / bàn phím) */if(document.body.classList.contains('mob')||matchMedia('(pointer:coarse)').matches){$('#ov').scrollTop=0;return}f&&f.focus()}
 function closeMd(){
   if($('#ov').classList.contains('on')&&$('#md .hs-box')?.canCloseVo?.()===false)return;
   $('#ov').classList.remove('on');S.actAs=null;
@@ -18894,6 +18901,18 @@ collectAll().forEach((v,k)=>{
     } else if(n>200){ clearInterval(t); }
   },150);
 })();
+</script>
+<script>
+/* v49: điện thoại – ô nhập nhiều dòng trong cửa sổ tự giãn theo nội dung, để ngón tay vuốt là cuộn cả cửa sổ */
+(function(){try{
+ var md=document.getElementById('md');if(!md)return;
+ var mob=function(){return document.body.classList.contains('mob')};
+ var grow=function(t){if(!t||t.tagName!=='TEXTAREA'||!t.isConnected)return;t.style.height='auto';var h=t.scrollHeight;if(!h)return;var mx=Math.round(innerHeight*0.55);
+  if(h>mx){t.style.height=mx+'px';t.style.overflowY='auto'}else{t.style.height=(h+2)+'px';t.style.overflowY='hidden'}};
+ var all=function(){if(mob())md.querySelectorAll('textarea').forEach(grow)};
+ new MutationObserver(function(){requestAnimationFrame(all)}).observe(md,{childList:true,subtree:true});
+ md.addEventListener('input',function(e){if(mob())grow(e.target)});
+}catch(e){console.error('v49 mobile modal',e)}})();
 </script>
 </body>
 </html>
