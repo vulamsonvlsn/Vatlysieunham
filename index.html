@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=44;</script>
+<script>window.VLSN_BUILD=45;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -18112,6 +18112,425 @@ try{rerender()}catch(e){}
     return result;
   }, drawCurrent);
 })();
+
+
+(() => {
+  const original = VIEWS['so-web'];
+  if (!original || window.__soAnhKQ) return;
+  window.__soAnhKQ = true;
+
+  const green = '#1f8a4c', dark = '#145631', ink = '#19332a', gray = '#6b7378';
+  const colors = [
+    ['#d6f2df', '#147a3c'], ['#fff1c7', '#8a6200'], ['#fde0de', '#b3261e'], ['#eceff0', gray]
+  ];
+  const width = 1080, margin = 24, pageSize = 10;
+  const allowed = () => isAdmin() || has(ME(), 'Trưởng phòng quản lý') ||
+    (isQL() && (has(ME(), 'Nhân sự quản lý') || vtOf(ME()).includes('Quản lý')));
+  const shortDate = date => p2(date.getDate()) + '/' + p2(date.getMonth() + 1);
+
+  function columns(so, students) {
+    const days = (so.days || []).map((_, i) => soDayDate(so, i));
+    return [['bt', 5, 'BTVN'], ['k15', 4, '15p'], ['k50', 1, '50p']].flatMap(([kind, count, label]) =>
+      Array.from({length: count}, (_, i) => {
+        const raw = so[kind + 'Ng']?.[i];
+        const date = raw ? new Date(raw + 'T00:00:00') : null;
+        const time = +date || 0;
+        const day = time ? shortDate(date) : '';
+        const value = st => st[kind]?.[i] || {};
+        const score = st => {
+          const cell = value(st);
+          return kind === 'bt' ? cell.p : numV(cell.l) === null ? cell.d : cell.l;
+        };
+        const hasScore = students.some(st => numV(score(st)) !== null);
+        const nearest = days.reduce((best, d, j) => {
+          if (!time || !d) return best;
+          return best < 0 || Math.abs(d - time) < Math.abs(days[best] - time) ? j : best;
+        }, -1);
+        return {kind, i, label, day, time, value, score, hasScore, nearest, visible: !!raw || hasScore};
+      }).filter(col => col.visible));
+  }
+
+  function drawImage(canvas, book, groups, students, offset, pages, logo) {
+    const ctx = canvas.getContext('2d');
+    const font = (size, weight = 400, style = 'normal') => {
+      ctx.font = `${style} ${weight} ${size}px Inter, "Segoe UI", Roboto, Arial, sans-serif`;
+    };
+    function text(value, x, y, color = ink, align = 'left', maxWidth = width) {
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = color;
+      ctx.fillText(value, x, y, maxWidth);
+    }
+    function fill(x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+    function rounded(x, y, w, h, color) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, h / 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    function wrap(value, maxWidth) {
+      const lines = [];
+      for (const paragraph of value.split(/\r?\n/)) {
+        let line = '';
+        for (const word of paragraph.trim().split(/\s+/)) {
+          const next = line ? line + ' ' + word : word;
+          if (ctx.measureText(next).width <= maxWidth) {
+            line = next;
+            continue;
+          }
+          if (line) lines.push(line);
+          line = '';
+          for (const char of word) {
+            if (line && ctx.measureText(line + char).width > maxWidth) {
+              lines.push(line);
+              line = '';
+            }
+            line += char;
+          }
+        }
+        lines.push(line);
+      }
+      return lines;
+    }
+    function remark(st, group, noData) {
+      const value = group.cols.flatMap(col => {
+        const cell = col.value(st);
+        return [cell.nx, cell.nxl].map(note => String(note ?? '').trim()).filter(Boolean);
+      }).join(' · ');
+      if (value) return {value, muted: false};
+      const absent = group.cols.some(col => ['v', 'p'].includes(st.att?.[col.nearest]));
+      return {value: absent || noData ? 'Vắng' : '—', muted: true};
+    }
+
+    const nameWidth = 186, numberWidth = 40, scoreWidth = 64;
+    const gridWidth = width - 2 * margin;
+    const scoreCount = groups.reduce((total, group) => total + group.cols.length, 0);
+    const noteWidth = (gridWidth - nameWidth - numberWidth - scoreCount * scoreWidth) / groups.length;
+    let edge = margin + numberWidth + nameWidth;
+    const layout = groups.map(group => {
+      const x = edge;
+      const noteX = x + group.cols.length * scoreWidth;
+      edge = noteX + noteWidth;
+      return {...group, x, noteX, end: edge};
+    });
+    const rows = students.map(st => {
+      font(18, 700);
+      const name = wrap(fullHS(st), nameWidth - 20);
+      const noData = groups.every(group => group.cols.every(col => {
+        const cell = col.value(st);
+        return numV(col.score(st)) === null && !cell.nx?.trim() && !cell.nxl?.trim();
+      }));
+      const notes = layout.map(group => {
+        const {value, muted} = remark(st, group, noData);
+        font(16, 400, muted && value === 'Vắng' ? 'italic' : 'normal');
+        return {lines: wrap(value, noteWidth - 20), muted, absent: value === 'Vắng' && muted};
+      });
+      const height = Math.max(61, 18 + 22 * Math.max(name.length, ...notes.map(n => n.lines.length)));
+      return {st, name, notes, height};
+    });
+
+    const bodyY = 291;
+    const bottom = bodyY + rows.reduce((sum, row) => sum + row.height, 0);
+    canvas.width = width * 2;
+    canvas.height = (bottom + 68) * 2;
+    ctx.scale(2, 2);
+    fill(0, 0, width, bottom + 68, '#fff');
+    fill(0, 0, width, 160, green);
+    rounded(500, 12, 80, 80, '#fff');
+    if (logo) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(540, 52, 38, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(logo, 30, 0, 160, 175, 508, 17, 64, 70);
+      ctx.restore();
+    }
+    font(14, 700);
+    text('VẬT LÝ SIÊU NHẨM', 540, 105, '#fff', 'center');
+    font(32, 800);
+    text('KẾT QUẢ HỌC TẬP – LỚP ' + book.name, 540, 137, '#fff', 'center', 745);
+    font(18, 700);
+    text('Tháng ' + book.month, width - margin, 58, '#fff', 'right');
+    font(16);
+    if (book.campus) text(book.campus, width - margin, 82, '#fff', 'right', 390);
+
+    fill(0, 160, width, 49, '#e8f5ec');
+    fill(0, 208, width, 2, green);
+    const summary = [
+      ['bt', 'BTVN: thu ngày '], ['k15', 'KT 15 phút: ngày '], ['k50', 'KT 50 phút: ngày ']
+    ].flatMap(([kind, label]) => {
+      const selected = groups.flatMap(group => group.cols).filter(col => col.kind === kind);
+      return selected.length ? [[label, [...new Set(selected.map(col => col.day || '—'))].join(', ')]] : [];
+    });
+    let summaryX = margin;
+    font(16, 600);
+    const summaryWidth = summary.map(parts => ctx.measureText(parts.join('')).width);
+    const shrink = Math.min(1, gridWidth / (summaryWidth.reduce((sum, w) => sum + w, 0) + 24 * (summary.length - 1)));
+    ctx.save();
+    ctx.scale(shrink, 1);
+    summary.forEach(([label, dates], i) => {
+      if (i) text('·', summaryX - 12, 185, dark, 'center');
+      text(label, summaryX, 185);
+      text(dates, summaryX + ctx.measureText(label).width, 185, dark);
+      summaryX += summaryWidth[i] + 24;
+    });
+    ctx.restore();
+
+    fill(margin, 221, gridWidth, bodyY - 221, '#edf7f0');
+    font(17, 700);
+    text('#', margin + numberWidth / 2, 255, dark, 'center');
+    text('Học sinh', margin + numberWidth + 10, 255, dark);
+    layout.forEach(group => {
+      fill(group.x, 221, group.end - group.x, 31, green);
+      font(16, 700);
+      text(group.title, (group.x + group.end) / 2, 237, '#fff', 'center', group.end - group.x - 12);
+      group.cols.forEach((col, i) => {
+        const x = group.x + scoreWidth * (i + .5);
+        font(14, 700);
+        text(col.kind === 'bt' ? '% làm' : col.label.replace('p', ' phút'), x, 264, dark, 'center');
+        font(12);
+        text(col.day || '—', x, 281, dark, 'center');
+      });
+      font(15, 700);
+      text('Nhận xét', group.noteX + 10, 271, dark);
+    });
+
+    let y = bodyY;
+    rows.forEach(({st, name, notes, height}, index) => {
+      const number = offset + index + 1;
+      const mid = y + height / 2;
+      if (number % 2 === 0) fill(margin, y, gridWidth, height, '#fafdfb');
+      fill(margin, y, gridWidth, 1, '#dce7df');
+      font(16);
+      text(String(number), margin + numberWidth / 2, mid, gray, 'center');
+      font(18, 700);
+      name.forEach((line, i) => text(line, margin + numberWidth + 10, mid + 22 * (i - (name.length - 1) / 2)));
+      layout.forEach((group, j) => {
+        group.cols.forEach((col, i) => {
+          const cell = col.value(st), value = col.score(st), n = numV(value);
+          const bt = col.kind === 'bt';
+          const tone = n === null ? 3 : bt ? (n >= 90 ? 0 : n >= 60 ? 1 : 2) : (n > 7 ? 0 : n > 5 ? 1 : 2);
+          const detail = bt ? (cell.m ? 'muộn' : '') : numV(cell.l) === null ? '' :
+            'Lần 1: ' + (numV(cell.d) === null ? '—' : String(cell.d).replace('.', ','));
+          const x = group.x + scoreWidth * (i + .5);
+          const center = mid - (detail ? 8 : 0);
+          rounded(x - 24, center - 14, 48, 28, colors[tone][0]);
+          font(16, 700);
+          text(n === null ? '—' : bt ? value + '%' : String(value).replace('.', ','), x, center, colors[tone][1], 'center', 43);
+          font(11);
+          if (detail) text(detail, x, mid + 17, gray, 'center', scoreWidth - 4);
+        });
+        const {lines, muted, absent} = notes[j];
+        font(16, 400, absent ? 'italic' : 'normal');
+        lines.forEach((line, i) => text(line, group.noteX + 10, mid + 22 * (i - (lines.length - 1) / 2), muted ? gray : ink));
+      });
+      y += height;
+    });
+    layout.forEach(group => fill(group.x, 221, 1, bottom - 221, '#b9d4c3'));
+    fill(margin, bottom, gridWidth, 1, '#b9d4c3');
+    let legendX = margin;
+    font(15);
+    ['Tốt', 'Cần cố gắng', 'Cần chú ý', 'Vắng / chưa có'].forEach((label, i) => {
+      rounded(legendX, bottom + 25, 18, 14, colors[i][0]);
+      text(label, legendX + 25, bottom + 32, colors[i][1]);
+      legendX += 49 + ctx.measureText(label).width;
+    });
+    font(17, 700);
+    text(`Ảnh ${offset / pageSize + 1}/${pages}`, width - margin, bottom + 32, dark, 'right');
+  }
+
+  function png(canvas) {
+    return new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('PNG trống'));
+    }, 'image/png'));
+  }
+
+  async function download(canvas, name) {
+    try {
+      const url = URL.createObjectURL(await png(canvas));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      toast('Không thể tải ảnh');
+    }
+  }
+
+  function openChat() {
+    if (typeof window.openZalo === 'function') return window.openZalo();
+    const url = 'https://chat.zalo.me/';
+    const web = () => window.open(url, '_blank', 'noopener');
+    if (!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return web();
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) return web();
+    popup.opener = null;
+    const fallback = () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onHidden);
+      if (!popup.closed) popup.location.replace(url);
+    };
+    const onHidden = () => { if (document.hidden) fallback(); };
+    const timer = setTimeout(fallback, 1200);
+    document.addEventListener('visibilitychange', onHidden);
+    try { popup.location.href = 'zalo://'; } catch (e) { fallback(); }
+  }
+
+  function preview(so, name) {
+    const mk = so.mk || S.month;
+    const [year, month] = mk.split('-');
+    const campus = (S.months[mk] || []).find(c => c.ten === name)?.coso ||
+      (S.months[S.month] || []).find(c => c.ten === name)?.coso;
+    const book = {name, month: month + '/' + year, campus};
+    const former = new Set((so.quit || []).map(entry => entry.st?.id));
+    const students = stCT(so).filter(st => !former.has(st.id));
+    const cols = columns(so, students);
+    const definitions = [
+      {name: 'BTVN', title: 'BÀI TẬP VỀ NHÀ', select: col => col.kind === 'bt'},
+      {name: 'Bài kiểm tra', title: 'ĐIỂM KIỂM TRA', select: col => col.kind !== 'bt'}
+    ];
+    openMd(`<h3>Tạo ảnh kết quả · ${esc(name)} · Tháng ${esc(book.month)}</h3>
+      <div data-akq-options>${definitions.map(group => {
+        const options = cols.filter(group.select);
+        const latest = options.filter(col => col.hasScore).sort((a, b) => b.time - a.time || cols.indexOf(b) - cols.indexOf(a))[0];
+        return `<fieldset style="margin:8px 0;border:1px solid #b9d4c3;border-radius:8px">
+          <legend>${group.name}</legend><div class="row" style="gap:8px 16px;flex-wrap:wrap">
+          ${options.map(col => `<label style="white-space:nowrap"><input type="checkbox" value="${cols.indexOf(col)}"
+            ${col === latest ? 'checked' : ''}> ${col.kind === 'bt' ? '' : col.label + ' · '}${col.day || 'Cột ' + (col.i + 1)}</label>`).join('') ||
+            '<span class="muted">Chưa có cột</span>'}</div></fieldset>`;
+      }).join('')}</div>
+      <div aria-label="Xem trước" data-akq-preview style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div>
+      <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" class="btn" data-akq-close>Đóng</button>
+        <button type="button" class="btn" data-akq-zalo>Mở Zalo</button>
+        <button type="button" class="btn pri" data-akq-all disabled>⬇ Tải tất cả (0 ảnh)</button>
+      </div>`, false);
+
+    const modal = document.querySelector('#md');
+    modal.classList.add('wide');
+    const options = modal.querySelector('[data-akq-options]');
+    const strip = modal.querySelector('[data-akq-preview]');
+    const all = modal.querySelector('[data-akq-all]');
+    const slug = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const stamp = shortDate(new Date()).replace('/', '-');
+    const logo = document.querySelector('#logo');
+    const loaded = Promise.all([document.fonts.ready, logo?.decode().then(() => logo, () => null)]);
+    let revision = 0, downloading = false, images = [];
+    function updateDownload() {
+      all.disabled = downloading || !images.length;
+      all.textContent = `⬇ Tải tất cả (${images.length} ảnh)`;
+    }
+    async function redraw() {
+      const current = ++revision;
+      const selected = [...options.querySelectorAll('input:checked')].map(input => cols[+input.value]);
+      images = [];
+      updateDownload();
+      const groups = definitions.map(group => ({...group, cols: selected.filter(group.select)})).filter(group => group.cols.length);
+      strip.textContent = !groups.length ? 'Chọn ít nhất 1 cột để tạo ảnh.' :
+        students.length ? 'Đang tạo ảnh…' : 'Lớp chưa có học sinh hiển thị trong sổ.';
+      if (!groups.length || !students.length) return;
+      try {
+        const [, decoded] = await loaded;
+        if (current !== revision || !strip.isConnected || !allowed()) return;
+        strip.textContent = '';
+        const pages = Math.ceil(students.length / pageSize);
+        for (let offset = 0; offset < students.length; offset += pageSize) {
+          const index = offset / pageSize + 1;
+          const card = document.createElement('section');
+          card.style.cssText = 'flex:0 0 min(88%, 540px);min-width:0';
+          card.innerHTML = `<canvas role="img" aria-label="Ảnh ${index}/${pages}" style="width:100%;height:auto;display:block"></canvas>
+            <div class="row" style="margin-top:6px;gap:6px">
+              <button type="button" class="btn sm">⬇ Tải</button>
+              <button type="button" class="btn sm">📋 Copy</button>
+            </div>`;
+          const canvas = card.querySelector('canvas');
+          drawImage(canvas, book, groups, students.slice(offset, offset + pageSize), offset, pages, decoded);
+          const filename = `ket-qua-${slug}-${stamp}-anh-${index}.png`;
+          const [save, copy] = card.querySelectorAll('button');
+          save.onclick = () => download(canvas, filename);
+          copy.onclick = async () => {
+            try {
+              if (!navigator.clipboard?.write || typeof ClipboardItem !== 'function') throw new Error('Clipboard');
+              await navigator.clipboard.write([new ClipboardItem({'image/png': png(canvas)})]);
+              toast('Đã copy ảnh');
+            } catch (e) { toast('Hãy dùng nút Tải'); }
+          };
+          images.push({canvas, filename});
+          strip.appendChild(card);
+        }
+        updateDownload();
+      } catch (e) {
+        images = [];
+        updateDownload();
+        strip.textContent = 'Không thể tạo ảnh kết quả.';
+        console.warn('Ảnh kết quả', e);
+      }
+    }
+    options.onchange = redraw;
+    modal.querySelector('[data-akq-close]').onclick = closeMd;
+    modal.querySelector('[data-akq-zalo]').onclick = openChat;
+    all.onclick = async () => {
+      const batch = images.slice();
+      downloading = true;
+      updateDownload();
+      try {
+        for (const [i, {canvas, filename}] of batch.entries()) {
+          if (i) await new Promise(resolve => setTimeout(resolve, 300));
+          await download(canvas, filename);
+        }
+      } finally {
+        downloading = false;
+        updateDownload();
+      }
+    };
+    redraw();
+  }
+
+  const observer = new MutationObserver(() => update(observed));
+  let observed;
+  function update(el) {
+    if (!el || el.id !== 'v-so-web') return;
+    try {
+      if (el !== observed) {
+        observer.disconnect();
+        observer.observe(el, {childList: true, subtree: true});
+        observed = el;
+      }
+      const button = el.querySelector('[data-so-akq]');
+      if (!SOV.open || !allowed() || !S.so[SOV.cls] || !el.querySelector('.sot')) {
+        button?.remove();
+        return;
+      }
+      const edit = el.querySelector('#soEd');
+      const row = edit?.parentElement || [...el.querySelectorAll('.row')].find(row =>
+        row.querySelector(':scope > b') && [...row.children].some(node => node.matches('span') && node.style.marginLeft === 'auto'));
+      if (!row || button?.parentElement === row) return;
+      const action = button || document.createElement('button');
+      action.type = 'button';
+      action.className = 'btn sm';
+      action.dataset.soAkq = '';
+      action.textContent = '🖼 Ảnh kết quả';
+      action.onclick = () => {
+        const name = SOV.cls, so = S.so[name];
+        if (allowed() && SOV.open && so) preview(so, name);
+      };
+      row.insertBefore(action, edit || null);
+    } catch (e) { console.warn('Nút ảnh kết quả', e); }
+  }
+  VIEWS['so-web'] = Object.assign(function(el) {
+    const result = original.apply(this, arguments);
+    update(el);
+    return result;
+  }, original, {_akq: 1});
+  update(document.querySelector('#v-so-web'));
+})();
+
 
 }
 {
