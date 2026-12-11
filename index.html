@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=45;</script>
+<script>window.VLSN_BUILD=46;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -12013,8 +12013,17 @@ let syncTsSourceFromManagement;
     });
   }
 
+  const hiddenPrev36=new Set();
   function banner(el,onlyClass){
-    const groups=pending(onlyClass);
+    const name=S.real||ME();
+    const staff=byName[name];
+    const uid=staff?.id||staff?.ma||name;
+    const key=mk=>'vlsn-hide-prev36|'+uid+'|'+mk;
+    const groups=pending(onlyClass).filter(({p})=>{
+      const k=key(p.mk);
+      if(hiddenPrev36.has(k))return false;
+      try{return localStorage.getItem(k)!=='1'}catch(_){return true}
+    });
     if(!groups.length)return;
     const box=document.createElement('section');
     box.className='card';
@@ -12026,7 +12035,15 @@ let syncTsSourceFromManagement;
       total.buoi+=hs.reduce((n,x)=>n+x.buoi.length,0);
       months.set(p.mk,total);
     });
-    box.innerHTML='<h2>Vắng chưa bù tháng trước</h2>';
+    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><h2 style="margin:0">Vắng chưa bù tháng trước</h2><button type="button" class="btn sm" data-prev36-hide title="Ẩn khung này, không hiện lại">✕ Ẩn</button></div>';
+    box.querySelector('[data-prev36-hide]').onclick=()=>{
+      months.forEach((_,mk)=>{
+        const k=key(mk);
+        hiddenPrev36.add(k);
+        try{localStorage.setItem(k,'1')}catch(_){}
+      });
+      box.remove();
+    };
     months.forEach(({hs,buoi},mk)=>{
       const button=document.createElement('button');
       button.type='button';
@@ -18119,6 +18136,21 @@ try{rerender()}catch(e){}
   if (!original || window.__soAnhKQ) return;
   window.__soAnhKQ = true;
 
+  const style = document.createElement('style');
+  style.textContent = `
+    #v-so-web [data-so-akq] {
+      flex:0 0 auto;min-height:36px;padding:6px 10px;border-radius:8px;
+      font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 5px #0003;
+      background:#fff;border:2px solid #1f8a4c;color:#1f8a4c;
+    }
+    @media(max-width:600px){#v-so-web [data-so-akq]{min-height:40px}}
+    #v-so-web .so-fullscreen-row [data-so-akq]{margin-left:auto}
+    #v-so-web .so-fullscreen-row [data-so-akq]+[data-so-fullscreen]{margin-left:0}
+    #v-so-web.so-fullscreen .top [data-so-akq]{margin-left:4px}
+    #v-so-web .so-akq-pair{display:inline-flex;align-items:center;gap:6px}
+  `;
+  document.head.append(style);
+
   const green = '#1f8a4c', dark = '#145631', ink = '#19332a', gray = '#6b7378';
   const colors = [
     ['#d6f2df', '#147a3c'], ['#fff1c7', '#8a6200'], ['#fde0de', '#b3261e'], ['#eceff0', gray]
@@ -18503,24 +18535,42 @@ try{rerender()}catch(e){}
         observed = el;
       }
       const button = el.querySelector('[data-so-akq]');
+      const pair = button?.closest('.so-akq-pair');
       if (!SOV.open || !allowed() || !S.so[SOV.cls] || !el.querySelector('.sot')) {
         button?.remove();
+        if (pair) pair.replaceWith(...pair.children);
         return;
       }
-      const edit = el.querySelector('#soEd');
-      const row = edit?.parentElement || [...el.querySelectorAll('.row')].find(row =>
-        row.querySelector(':scope > b') && [...row.children].some(node => node.matches('span') && node.style.marginLeft === 'auto'));
-      if (!row || button?.parentElement === row) return;
+      const fs = el.querySelector('[data-so-fullscreen]');
       const action = button || document.createElement('button');
-      action.type = 'button';
-      action.className = 'btn sm';
-      action.dataset.soAkq = '';
-      action.textContent = '🖼 Ảnh kết quả';
-      action.onclick = () => {
-        const name = SOV.cls, so = S.so[name];
-        if (allowed() && SOV.open && so) preview(so, name);
-      };
-      row.insertBefore(action, edit || null);
+      if (!button) {
+        action.type = 'button';
+        action.className = 'btn sm';
+        action.dataset.soAkq = '';
+        action.textContent = '🖼 Gửi KQ';
+        action.title = 'Tạo ảnh kết quả để gửi phụ huynh';
+        action.onclick = () => {
+          const name = SOV.cls, so = S.so[name];
+          if (allowed() && SOV.open && so) preview(so, name);
+        };
+      }
+      if (fs) {
+        if (fs.previousElementSibling !== action) {
+          fs.before(action);
+          pair?.remove();
+          if (fs.closest('.top')) {
+            const group = document.createElement('span');
+            group.className = 'so-akq-pair';
+            action.before(group);
+            group.append(action, fs);
+          }
+        }
+      } else {
+        const edit = el.querySelector('#soEd');
+        const row = edit?.parentElement || [...el.querySelectorAll('.row')].find(row =>
+          row.querySelector(':scope > b') && [...row.children].some(node => node.matches('span') && node.style.marginLeft === 'auto'));
+        if (row && action.parentElement !== row) row.insertBefore(action, edit || null);
+      }
     } catch (e) { console.warn('Nút ảnh kết quả', e); }
   }
   VIEWS['so-web'] = Object.assign(function(el) {
