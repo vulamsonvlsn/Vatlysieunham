@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=49;</script>
+<script>window.VLSN_BUILD=50;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -9914,21 +9914,41 @@ const monthLbl=()=>`từ 01/${p2(NOW.getMonth()+1)} đến ${fd(NOW)}`;
 const isLD=c=>/^\s*(LĐ|LD)\s*\d/i.test(c.ten)||/luyện đề/i.test(c.ten+' '+(c.loai||''));
 const siRows=()=>classes().filter(c=>!/TSA/i.test(c.ten)&&!isLD(c)).map(c=>{const so=S.so[c.ten];const thuc=so?stCT(so).length:(+c.siso||0);const h=typeof heSo==='function'?heSo(c):null;return {c,thuc,tl:Math.round(thuc*(h==null?1:h)),h,noSo:!so}}); /* 26/11: HS tỉ lệ làm tròn đến phần nguyên theo từng lớp */
 /* 1. Thống kê sĩ số: HS tỉ lệ / HS thực */
+/* 12/12 (v50): bộ lọc cho Thống kê sĩ số – cơ sở, cấp, khối, giáo viên, quản lý lớp, tìm tên lớp; bảng tổng hợp tính lại theo các lớp đang lọc */
+const SIF={g:'',cap:'',khoi:'',gv:'',ql:'',q:''};
 VIEWS['tp-si-so']=el=>{el.innerHTML=head('Thống kê sĩ số','Sĩ số từng lớp theo cơ sở / Online, chia cấp 2 (khối 6–9, KHTN) và cấp 3. Ô sĩ số: <b>HS tỉ lệ / HS thực</b> (tỉ lệ = thực × hệ số lớp, làm tròn đến phần nguyên). HS thực = học sinh đang có tên trong sổ theo dõi và đã có mã số (mã số chỉ cấp sau buổi học đầu tiên). Không tính lớp TSA và lớp luyện đề.');
   safe('Thống kê sĩ số',el,()=>{
-    const rows=siRows();
+    const ALL=siRows();
     const sum=L=>L.reduce((a,x)=>({tl:a.tl+x.tl,thuc:a.thuc+x.thuc}),{tl:0,thuc:0});
     const cell=s=>`<b>${num(s.tl)}</b> / ${s.thuc}`;
-    const gs=GROUPS.filter(g=>rows.some(x=>grp(x.c)===g));
-    const all=sum(rows);
-    const top=gs.map(g=>{const G=rows.filter(x=>grp(x.c)===g);return `<tr><th scope="row">${esc(g)}</th><td>${cell(sum(G.filter(x=>cap(x.c)==='Cấp 2')))}</td><td>${cell(sum(G.filter(x=>cap(x.c)==='Cấp 3')))}</td><td>${cell(sum(G))}</td></tr>`}).join('')+`<tr><th scope="row"><b>Toàn trung tâm</b></th><td>${cell(sum(rows.filter(x=>cap(x.c)==='Cấp 2')))}</td><td>${cell(sum(rows.filter(x=>cap(x.c)==='Cấp 3')))}</td><td>${cell(all)}</td></tr>`;
-    let html=card('📊 Tổng hợp (HS tỉ lệ / HS thực)',tbl(['Cơ sở','Cấp 2','Cấp 3','Tổng'],top));
-    gs.forEach(g=>{const G=rows.filter(x=>grp(x.c)===g);let body='';
-      ['Cấp 2','Cấp 3'].forEach(k=>{const L=G.filter(x=>cap(x.c)===k).sort((a,b)=>a.c.ten.localeCompare(b.c.ten,'vi',{numeric:true}));if(!L.length)return;
-        body+=`<tr><th colspan="4" style="text-align:left;background:var(--soft,#F4F4F0)">${k} · ${L.length} lớp</th></tr>`+L.map(x=>`<tr><td><b>${esc(x.c.ten)}</b>${x.h!=null?` <span class="muted">×${String(x.h).replace('.',',')}</span>`:''}</td><td>${esc(gvN(x.c))}</td><td>${esc(x.c.ql||'—')}</td><td>${cell(x)}${x.noSo?' <span class="muted" title="Lớp chưa có sổ web – lấy sĩ số khai báo">*</span>':''}</td></tr>`).join('')+`<tr><td colspan="3" style="text-align:right"><i>Tổng ${k}</i></td><td>${cell(sum(L))}</td></tr>`});
-      body+=`<tr><td colspan="3" style="text-align:right"><b>Tổng ${esc(g)}</b></td><td>${cell(sum(G))}</td></tr>`;
-      html+=card(`🏫 ${esc(g)}`,tbl(['Lớp','Giáo viên','Quản lý lớp','HS tỉ lệ / HS thực'],body))});
-    el.insertAdjacentHTML('beforeend',html+'<div class="muted" style="font-size:12.5px">* Lớp chưa có sổ web: lấy sĩ số khai báo của lớp.</div>')})};
+    const uniq=f=>[...new Set(ALL.map(f).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'vi',{numeric:true}));
+    const khoiL=x=>x==='KHTN'?'KHTN':'Khối '+x;
+    const KH=uniq(x=>x.c.khoi?String(x.c.khoi):''),GVL=uniq(x=>x.c.gv?gvN(x.c):''),QLL=uniq(x=>x.c.ql||'');
+    const fold=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/\s+/g,'');
+    Object.keys(SIF).forEach(k=>{if(k!=='q'&&SIF[k]&&!({g:GROUPS,cap:['Cấp 2','Cấp 3'],khoi:KH,gv:GVL,ql:QLL}[k]).includes(SIF[k]))SIF[k]=''});
+    const sel=(k,lab,arr,show)=>`<select class="f" style="width:auto" data-sif="${k}" aria-label="${lab}"><option value="">${lab}</option>${arr.map(v=>`<option value="${esc(v)}" ${SIF[k]===v?'selected':''}>${esc(show?show(v):v)}</option>`).join('')}</select>`;
+    el.insertAdjacentHTML('beforeend',`<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">${sel('g','Mọi cơ sở / Online',GROUPS.filter(g=>ALL.some(x=>grp(x.c)===g)))}${sel('cap','Cấp 2 + Cấp 3',['Cấp 2','Cấp 3'])}${sel('khoi','Mọi khối',KH,khoiL)}${sel('gv','Mọi giáo viên',GVL)}${sel('ql','Mọi quản lý lớp',QLL)}<input class="f" data-sif="q" type="search" placeholder="Tìm tên lớp…" aria-label="Tìm tên lớp" value="${esc(SIF.q)}" style="min-width:150px"><button class="btn" id="sifClr">✕ Bỏ lọc</button></div><div id="sifOut"></div>`);
+    const out=el.querySelector('#sifOut');
+    const draw=()=>{
+      const q=fold(SIF.q);
+      const rows=ALL.filter(x=>(!SIF.g||grp(x.c)===SIF.g)&&(!SIF.cap||cap(x.c)===SIF.cap)&&(!SIF.khoi||String(x.c.khoi)===SIF.khoi)&&(!SIF.gv||gvN(x.c)===SIF.gv)&&(!SIF.ql||(x.c.ql||'')===SIF.ql)&&(!q||fold(x.c.ten).includes(q)));
+      const on=Object.values(SIF).some(Boolean);
+      el.querySelector('#sifClr').style.display=on?'':'none';
+      const gs=GROUPS.filter(g=>rows.some(x=>grp(x.c)===g));
+      const all=sum(rows);
+      const note=on?`<div class="muted" style="margin:-4px 0 10px;font-size:12.5px">Đang lọc: <b>${rows.length}</b> / ${ALL.length} lớp – số liệu bên dưới chỉ tính các lớp này.</div>`:'';
+      if(!rows.length){out.innerHTML=note+card('📊 Tổng hợp','<div class="muted">Không có lớp nào khớp bộ lọc.</div>');return}
+      const top=gs.map(g=>{const G=rows.filter(x=>grp(x.c)===g);return `<tr><th scope="row">${esc(g)}</th><td>${cell(sum(G.filter(x=>cap(x.c)==='Cấp 2')))}</td><td>${cell(sum(G.filter(x=>cap(x.c)==='Cấp 3')))}</td><td>${cell(sum(G))}</td></tr>`}).join('')+`<tr><th scope="row"><b>${on?'Tổng các lớp đang lọc':'Toàn trung tâm'}</b></th><td>${cell(sum(rows.filter(x=>cap(x.c)==='Cấp 2')))}</td><td>${cell(sum(rows.filter(x=>cap(x.c)==='Cấp 3')))}</td><td>${cell(all)}</td></tr>`;
+      let html=note+card('📊 Tổng hợp (HS tỉ lệ / HS thực)',tbl(['Cơ sở','Cấp 2','Cấp 3','Tổng'],top));
+      gs.forEach(g=>{const G=rows.filter(x=>grp(x.c)===g);let body='';
+        ['Cấp 2','Cấp 3'].forEach(k=>{const L=G.filter(x=>cap(x.c)===k).sort((a,b)=>a.c.ten.localeCompare(b.c.ten,'vi',{numeric:true}));if(!L.length)return;
+          body+=`<tr><th colspan="4" style="text-align:left;background:var(--soft,#F4F4F0)">${k} · ${L.length} lớp</th></tr>`+L.map(x=>`<tr><td><b>${esc(x.c.ten)}</b>${x.h!=null?` <span class="muted">×${String(x.h).replace('.',',')}</span>`:''}</td><td>${esc(gvN(x.c))}</td><td>${esc(x.c.ql||'—')}</td><td>${cell(x)}${x.noSo?' <span class="muted" title="Lớp chưa có sổ web – lấy sĩ số khai báo">*</span>':''}</td></tr>`).join('')+`<tr><td colspan="3" style="text-align:right"><i>Tổng ${k}</i></td><td>${cell(sum(L))}</td></tr>`});
+        body+=`<tr><td colspan="3" style="text-align:right"><b>Tổng ${esc(g)}</b></td><td>${cell(sum(G))}</td></tr>`;
+        html+=card(`🏫 ${esc(g)}`,tbl(['Lớp','Giáo viên','Quản lý lớp','HS tỉ lệ / HS thực'],body))});
+      out.innerHTML=html+(rows.some(x=>x.noSo)?'<div class="muted" style="font-size:12.5px">* Lớp chưa có sổ web: lấy sĩ số khai báo của lớp.</div>':'')};
+    el.querySelectorAll('[data-sif]').forEach(i=>i.addEventListener(i.tagName==='INPUT'?'input':'change',()=>{SIF[i.dataset.sif]=i.value;draw()}));
+    el.querySelector('#sifClr').onclick=()=>{Object.keys(SIF).forEach(k=>SIF[k]='');el.querySelectorAll('[data-sif]').forEach(i=>i.value='');draw()};
+    draw()})};
 
 /* 2. HS đăng ký mới từ đầu tháng – thêm cột Học phí và Đã vào lớp (trợ giảng đã điểm danh buổi đầu trong sổ theo dõi) */
 const hpOf=h=>h.hocPhi==='Hoàn thành HP'?['ok','Đã hoàn thành','background:#E7F3E0;color:#2F6F12']:h.hocPhi==='Đã báo HP'?['bao','Đã báo','background:#FFF4D6;color:#9A6700']:h.hocPhi==='Không học'?['khong','Không học','background:#EEE;color:#666']:['chua','Chưa báo','background:#FDECEA;color:#B3261E'];
