@@ -5501,6 +5501,7 @@ function loadOldMonth(mk){
       OLD_MK.delete(mk);                 // gỡ khung giữ chỗ rồi áp dữ liệu ngay (đồng bộ, không xen kẽ)
       S.months[mk]=[];S.sess[mk]=[];     // dữ liệu thật thay thế hoàn toàn khung giữ chỗ
       applyRemote(recs,true);
+      recs.forEach(r=>{if(r.updated_at)PULL_SEEN.set(r.c+'|'+r.id,r.updated_at)});
       requestQuietRender();
     }catch(e){console.warn('records_month',e);toast('Không tải được dữ liệu tháng '+vnPad(mk)+' – thử lại sau');setTimeout(()=>MK_LOADING.delete(mk),3000);return}
     MK_LOADING.delete(mk);
@@ -5567,7 +5568,57 @@ async function fetchRecords(since){
 }
 const maxTs=recs=>recs.reduce((m,r)=>r.updated_at>m?r.updated_at:m,'');
 let pulling=false;
+/* ----- Đồng bộ nhẹ (bản thử): mỗi lượt chỉ hỏi mã + dấu phiên bản (updated_at), chỉ tải nội dung bản ghi đã đổi -----
+   Cách cũ (v1) tải lại nguyên nội dung mọi bản ghi trong cửa sổ chồng lấn 15 giây ở MỖI lượt 20 giây, kể cả khi không ai sửa gì.
+   Cách mới giữ nguyên cửa sổ chồng lấn và mốc LAST_SYNC (chỉ lấy từ lượt hỏi phiên bản, không lấy từ lượt tải nội dung),
+   nên bản ghi đổi trong lúc đang tải vẫn được kiểm tra lại ở lượt sau. Quay lại cách cũ: localStorage 'vlsn-pull' = 'v1'. */
+const PULL_MODE=(()=>{try{return localStorage.getItem('vlsn-pull')==='v1'?'v1':'v2'}catch(e){return 'v2'}})();
+const PULL_SEEN=new Map(); // c|id → updated_at của bản đã tải về và đã xử lý xong
+function markPulled(recs){
+  recs.forEach(r=>{if(!r.updated_at)return;const k=r.c+'|'+r.id;
+    const done=r.c==='dk'||(OLD_MK.size&&(r.c==='classes'||r.c==='sess')&&OLD_MK.has(rowMk(r.c,r.id,r.j)))||
+      (r.j?SRV_J.get(k)===r.j||SNAP.get(k)===r.j||BOOT_ROWS.get(k)===r.j:!SNAP.has(k));
+    if(done)PULL_SEEN.set(k,r.updated_at)}); // chưa xử lý được (vd. đang có bản sửa chưa lưu) → lượt sau tải lại như cách cũ
+}
+async function fetchHeads(since){
+  const out=[];let from=0;
+  for(;;){const {data,error}=await SB.from('records').select('c,id,updated_at').gt('updated_at',since).order('updated_at').order('c').order('id').range(from,from+999);
+    if(error)throw error;out.push(...data);if(data.length<1000)break;from+=1000}
+  return out;
+}
+async function fetchBodies(heads){
+  const byC=new Map();heads.forEach(h=>{(byC.get(h.c)||byC.set(h.c,[]).get(h.c)).push(h.id)});
+  const out=[];
+  for(const [c,ids] of byC){
+    const safe=ids.filter(id=>!/["\\]/.test(id)),odd=ids.filter(id=>/["\\]/.test(id));
+    for(let i=0;i<safe.length;i+=40){const {data,error}=await SB.from('records').select('c,id,j,updated_at').eq('c',c).in('id',safe.slice(i,i+40));if(error)throw error;out.push(...data)}
+    for(const id of odd){const {data,error}=await SB.from('records').select('c,id,j,updated_at').eq('c',c).eq('id',id);if(error)throw error;out.push(...data)}
+  }
+  return out.sort((a,b)=>a.updated_at<b.updated_at?-1:a.updated_at>b.updated_at?1:0);
+}
 async function pull(){
+  if(PULL_MODE!=='v1'&&LAST_SYNC)return pullHeads();
+  return pullFull();
+}
+async function pullHeads(){
+  if(pulling||SAVING||document.hidden||(typeof maskOn==='function'&&maskOn()))return;
+  pulling=true;const version=saveVersion;
+  try{const since=new Date(Date.parse(LAST_SYNC)-15000).toISOString();
+    const heads=await fetchHeads(since);
+    if(version!==saveVersion||SAVING)return;
+    const m=maxTs(heads); // mốc chỉ tính từ danh sách phiên bản đã hỏi
+    const need=heads.filter(h=>{const k=h.c+'|'+h.id;
+      if(PULL_SEEN.get(k)===h.updated_at)return false;                         // đã có đúng phiên bản này
+      if(SNAP_AT.get(k)===h.updated_at&&SRV_J.has(k)){PULL_SEEN.set(k,h.updated_at);return false} // chính máy này vừa lưu phiên bản này
+      return !DIRTY||h.c==='so'});                                              // đang có thay đổi chưa lưu: như cách cũ, chỉ nhận sổ
+    const recs=need.length?await fetchBodies(need):[];
+    if(version!==saveVersion||SAVING)return;
+    if(applyRemote(DIRTY?recs.filter(r=>r.c==='so'):recs))requestQuietRender();
+    markPulled(recs);
+    if(!DIRTY&&m>LAST_SYNC)LAST_SYNC=m;
+  }catch(e){console.warn('pull',e)}finally{pulling=false}
+}
+async function pullFull(){
   if(pulling||SAVING||document.hidden||(typeof maskOn==='function'&&maskOn()))return;
   pulling=true;const version=saveVersion;
   try{const since=LAST_SYNC?new Date(Date.parse(LAST_SYNC)-15000).toISOString():'';const recs=await fetchRecords(since);
@@ -5694,6 +5745,7 @@ loadRecords(BOOT.records);LAST_SYNC=maxTs(BOOT.records);S.me=S.real=BOOT.me;
 (BOOT.oldMonths||[]).forEach(mk=>{if(MK_RE.test(mk)&&!S.months[mk]&&!S.sess[mk]){S.months[mk]=[];S.sess[mk]=[];OLD_MK.add(mk)}});
 // Lần đồng bộ đầu có thể đọc lại các hàng vừa tải trong cửa sổ thời gian chồng lấn.
 BOOT.records.forEach(r=>{if(r.j&&r.c!=='dk'){const k=r.c+'|'+r.id;BOOT_ROWS.set(k,r.j);SRV_J.set(k,r.j);if(r.updated_at)SNAP_AT.set(k,r.updated_at)}});
+BOOT.records.forEach(r=>{if(r.updated_at)PULL_SEEN.set(r.c+'|'+r.id,r.updated_at)}); // đồng bộ nhẹ: bản lúc mở web coi như đã có
 let lastInteraction=-Infinity,quietRenderTimer=null;
 for(const type of ['pointerdown','touchstart','keydown','wheel','scroll']){
   window.addEventListener(type,()=>{lastInteraction=performance.now()},{capture:true,passive:true});
@@ -5751,6 +5803,7 @@ function _rerenderQuiet(){
 setInterval(pull,20000);
 const saveOnHide=()=>{if(DIRTY||saveTask)persist()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveOnHide();else pull()});
+if(PULL_MODE!=='v1')window.addEventListener('online',()=>setTimeout(pull,1000)); // có mạng lại → bắt kịp ngay, không chờ lượt 20 giây
 window.addEventListener('pagehide',saveOnHide);
 window.addEventListener('beforeunload',e=>{if(DIRTY||SAVING){e.preventDefault();e.returnValue=''}});
 if(!S.settings.startAt&&BOOT.admin){S.settings.startAt=new Date()}
