@@ -8999,15 +8999,19 @@ function fbForm(key,who,eid,ky){const s=fbFind(key);if(!s)return;const f=fbState
    <label class="row" style="gap:6px;margin-top:8px;align-items:center;cursor:pointer"><input type="checkbox" id="fb_pn" ${old&&old.pn?'checked':''}> <b style="color:#B3261E">⚠ Đây là phàn nàn</b> <span class="muted" style="font-size:12.5px">(đánh dấu để theo dõi xử lý)</span></label><label style="display:block;margin-top:8px">Việc cần xử lý (nếu có)<input class="f" id="fb_xl" value="${esc(old&&old.xl||'')}" placeholder="VD: báo GV kèm thêm phần động lực học"></label>
    <div class="row" style="justify-content:flex-end;margin-top:12px;gap:8px">${old?'<button class="btn" id="fb_del" style="color:#B3261E">Xóa</button>':''}<button class="btn pri" id="fb_ok">Lưu feedback</button></div>`);
   document.querySelectorAll('#md .fbst').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{const v=+b.dataset.v;sc[g.dataset.k]=v;g.querySelectorAll('button').forEach(x=>x.style.color=+x.dataset.v<=v?'#E7A400':'#CFCFCF')}));
-  if(Q$('#fb_del'))Q$('#fb_del').onclick=()=>{if(!confirm('Xóa lần feedback này?'))return;S.fb[key]=(S.fb[key]||[]).filter(e=>e.id!==eid);schedP();closeMd();rerender();toast('Đã xóa feedback')};
+  if(Q$('#fb_del'))Q$('#fb_del').onclick=()=>fbDel(key,eid);
   Q$('#fb_ok').onclick=()=>{if(!Object.values(sc).some(v=>v>0)&&!Q$('#fb_nx').value.trim()){toast('Chấm sao hoặc ghi lại ý kiến của '+FB_W[who].toLowerCase());Q$('#fb_nx').focus();return}
     const d=Q$('#fb_d').value;if(!d){toast('Chọn ngày lấy feedback');return}
-    const e=old||{id:nid('fb'),who};Object.assign(e,{ky:Q$('#fb_ky').value,date:d,kenh:Q$('#fb_k').value,sc:{...sc},nx:Q$('#fb_nx').value.trim(),pn:Q$('#fb_pn').checked,xl:Q$('#fb_xl').value.trim(),by:old?old.by:meNow(),at:Date.now()});
+    const e=old||{id:nid('fb'),who};Object.assign(e,{ky:Q$('#fb_ky').value,date:d,kenh:Q$('#fb_k').value,sc:{...sc},nx:Q$('#fb_nx').value.trim(),pn:Q$('#fb_pn').checked,xl:Q$('#fb_xl').value.trim(),by:old?old.by:meNow(),at:old?old.at:Date.now(),...(old?{edBy:meNow(),edAt:Date.now()}:{})});
     if(!old){(S.fb[key]=S.fb[key]||[]).push(e)}schedP();closeMd();rerender();toast(e.pn||(fbAvg(e)>0&&fbAvg(e)<3)?'Đã lưu – cần xử lý, nhớ xử lý và báo trưởng phòng':'Đã lưu feedback')}}
+function fbDel(key,eid){const L=S.fb[key]||[];const e=L.find(x=>x.id===eid);if(!e)return;const s=fbFind(key);
+  if(!confirm(`Xoá feedback ${e.who==='PH'?'phụ huynh':'học sinh'}${s?' của '+s.ten:''} (${fd(new Date(e.date))})?\nKỳ này sẽ trở lại trạng thái "cần lấy".`))return;
+  S.fb[key]=L.filter(x=>x.id!==eid);schedP();closeMd();rerender();toast('Đã xoá feedback')}
+window.fbDel=fbDel;
 function fbHist(key,ro){const s=fbFind(key);if(!s)return;
   const col=who=>{const f=fbState(s,who);return `<div style="flex:1;min-width:280px"><div class="row" style="justify-content:space-between"><h4 style="margin:6px 0">${who==='HS'?'👦 Học sinh':'👪 Phụ huynh'}</h4>${!ro&&!s.quit&&f.K.some(k=>!k.e)?`<button class="btn sm pri" data-fbn="${who}">＋ Lấy feedback</button>`:''}</div>
     ${f.K.slice().reverse().map(k=>k.e?`<div class="card" style="padding:8px 10px;margin:6px 0;border-left:4px solid ${k.e.pn?'#B3261E':fbAvg(k.e)?fbCol(fbAvg(k.e)):'#5B8DC4'}"><div class="row" style="justify-content:space-between"><b>${esc(k.t)}</b><span>${fbMark(k.e)} ${fbPillH(k.st)}</span></div>
-      <div class="muted" style="font-size:12px">${fd(new Date(k.e.date))} · ${esc(k.e.kenh||'')} · ${esc(short(k.e.by||''))}</div>
+      <div class="muted" style="font-size:12px">${fd(new Date(k.e.date))} · ${esc(k.e.kenh||'')} · ${esc(short(k.e.by||''))}${k.e.edBy?` · sửa bởi ${esc(short(k.e.edBy))}${k.e.edAt?' '+fd(new Date(k.e.edAt)):''}`:''}</div>
       ${Object.values(k.e.sc||{}).some(v=>v>0)?`<div style="font-size:12.5px;margin-top:4px">${FB_C[who].filter(([c])=>k.e.sc[c]).map(([c,t])=>`${esc(t)}: <b>${k.e.sc[c]}</b>`).join(' · ')}</div>`:''}${k.e.nx?`<div style="font-size:13px;margin-top:4px">💬 ${esc(k.e.nx)}</div>`:''}${k.e.xl?`<div style="font-size:13px;margin-top:2px;color:#9A6700">→ ${esc(k.e.xl)}</div>`:''}
       ${ro?'':`<div class="row" style="justify-content:flex-end"><button class="lnk2" data-fbe="${esc(k.e.id)}" data-w="${who}">sửa / xóa</button></div>`}</div>`
       :`<div class="row" style="justify-content:space-between;padding:6px 10px;margin:6px 0;border:1px dashed #ccc;border-radius:8px"><span>${esc(k.t)} <span class="muted" style="font-size:12px">hạn ${fd(k.due)}</span></span>${fbPillH(k.st)}</div>`).join('')||'<p class="muted">Chưa có kỳ feedback.</p>'}</div>`};
@@ -9031,7 +9035,7 @@ VIEWS['lay-feedback']=el=>{fbSeed();const A=fbStudents().filter(s=>!s.quit&&fbMi
   const cnt={can:L.filter(r=>r.st==='qua'||r.st==='den').length,qua:L.filter(r=>r.st==='qua').length,sap:L.filter(r=>r.st==='sap').length,xong:L.filter(r=>r.st==='xong').length};
   L=L.filter(r=>LFV.f==='can'?(r.st==='qua'||r.st==='den'):r.st===LFV.f);const rk={qua:0,den:1,sap:2,xong:3};L.sort((a,b)=>rk[a.st]-rk[b.st]||a.k.due-b.k.due||a.s.cls.localeCompare(b.s.cls,'vi'));
   const CL=[...new Set(A.map(s=>s.cls))].sort((a,b)=>a.localeCompare(b,'vi'));
-  const cell=(s,k,x,w)=>!x||(x.e&&x.e.who&&x.e.who!==w)?'<span class="muted">—</span>':x.e?`${fbMark(x.e)}<small>${fd(new Date(x.e.date))}${x.st==='tre'?' · trễ':''}</small>`:`<button class="btn sm ${x.st==='sap'?'':'pri'}" data-lfa="${esc(s.key)}" data-w="${w}" data-ky="${k.k}">Lấy ${w==='HS'?'HS':'PH'}</button>`;
+  const cell=(s,k,x,w)=>!x||(x.e&&x.e.who&&x.e.who!==w)?'<span class="muted">—</span>':x.e?`${fbMark(x.e)}<small>${fd(new Date(x.e.date))}${x.st==='tre'?' · trễ':''}</small><span class="row" style="gap:4px;margin-top:3px;flex-wrap:nowrap"><button class="btn sm" data-lfe="${esc(s.key)}" data-w="${w}" data-id="${esc(x.e.id)}" title="Sửa feedback đã lấy">✎ Sửa</button><button class="btn sm" data-lfd="${esc(s.key)}" data-id="${esc(x.e.id)}" title="Xoá feedback đã lấy" style="color:#B3261E">🗑 Xoá</button></span>`:`<button class="btn sm ${x.st==='sap'?'':'pri'}" data-lfa="${esc(s.key)}" data-w="${w}" data-ky="${k.k}">Lấy ${w==='HS'?'HS':'PH'}</button>`;
   el.innerHTML=`<div class="top"><div><h1>Lấy feedback</h1><p class="sub">Feedback học sinh và phụ huynh theo chu kỳ của các lớp ${isTPQL()?'':'bạn quản lý'}: sau buổi học đầu tiên, sau đó tròn mỗi tháng từ ngày vào lớp. Gọi điện / nhắn Zalo rồi nhập ngay tại đây.</p></div></div>
    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="f" id="lfQ" placeholder="Tìm học sinh, lớp, mã…" value="${esc(LFV.q)}" style="min-width:220px">
     <select class="f" id="lfC" style="max-width:150px"><option value="">Mọi lớp</option>${CL.map(c=>`<option ${c===LFV.cls?'selected':''}>${esc(c)}</option>`).join('')}</select>
@@ -9045,7 +9049,9 @@ VIEWS['lay-feedback']=el=>{fbSeed();const A=fbStudents().filter(s=>!s.quit&&fbMi
   Q$('#lfC').onchange=e=>{LFV.cls=e.target.value;rerender()};if(Q$('#lfN'))Q$('#lfN').onchange=e=>{LFV.nv=e.target.value;rerender()};
   el.querySelectorAll('[data-lff]').forEach(b=>b.onclick=()=>{LFV.f=b.dataset.lff;rerender()});
   el.querySelectorAll('[data-lfa]').forEach(b=>b.onclick=()=>{fbForm(b.dataset.lfa,b.dataset.w,null,b.dataset.ky)});
-  el.querySelectorAll('[data-lfh]').forEach(b=>b.onclick=()=>fbHist(b.dataset.lfh))};
+  el.querySelectorAll('[data-lfh]').forEach(b=>b.onclick=()=>fbHist(b.dataset.lfh));
+  el.querySelectorAll('[data-lfe]').forEach(b=>b.onclick=()=>fbForm(b.dataset.lfe,b.dataset.w,b.dataset.id));
+  el.querySelectorAll('[data-lfd]').forEach(b=>b.onclick=()=>fbDel(b.dataset.lfd,b.dataset.id))};
 /* menu */
 {const j=NAV.findIndex(n=>n[0]==='hs-nghi');if(j>=0&&!NAV.some(n=>n[0]==='feedback'))NAV.splice(j+1,0,['feedback','Thống kê feedback',()=>isQLd()||isAdm()])}
 {const j=NAV.findIndex(n=>n[0]==='gia-su');if(j>=0&&!NAV.some(n=>n[0]==='lay-feedback'))NAV.splice(j+1,0,['lay-feedback','Lấy feedback',()=>isQLd()||isAdm()])}
@@ -9082,43 +9088,64 @@ if(VIEWS['tong-quan']&&!VIEWS['tong-quan']._fb){const f=VIEWS['tong-quan'];VIEWS
     const search=select.closest('.cbx')?.querySelector('.cbx-in');
     if(search){search.value=select.selectedOptions[0]?.textContent||'';search.disabled=true}
   };
+  /* Sổ không tạo data học sinh mới (14/12): data HS mới chỉ đến từ Danh sách HS mới hoặc form đăng ký online.
+     Nút trong sổ: (1) chọn HS đã đăng ký chưa vào lớp → Chuyển vào lớp (giữ nguyên người nhận ca),
+     (2) HS cũ chưa có tên trong sổ → thêm dòng thẳng vào sổ, không tạo hồ sơ HS mới, không gán người nhận ca. */
+  const esc_=v=>esc(String(v??''));
+  const waiting=()=>(S.hsMoi||[]).filter(h=>!h.vao&&h.hocPhi!=='Không học');
+  const pickExisting=(cls,h)=>{
+    hmVao(h);
+    const md=Q$('#md'),sel=md.querySelector('#v_c');
+    if(sel&&[...sel.options].some(o=>o.value===cls)){sel.value=cls;sel.dispatchEvent(new Event('change',{bubbles:true}));lockClass(sel)}
+  };
+  const addOld=cls=>{
+    openMd(`<h3>Thêm học sinh cũ vào sổ ${esc_(cls)}</h3>
+      <div class="muted" style="font-size:12.5px;margin:-4px 0 8px">Dành cho học sinh đã đăng ký/đi học từ trước nhưng chưa có tên trong sổ. Không tạo hồ sơ học sinh mới, không gán người nhận ca.</div>
+      <div class="fm"><label class="full">Họ và tên<input class="f" id="so_old_ten" placeholder="VD: Nguyễn Văn An"></label>
+      <label>Ngày vào lớp<input class="f" type="date" id="so_old_vao" value="${iso(NOW)}"></label>
+      <label>SĐT phụ huynh (nếu có)<input class="f" id="so_old_sdt" inputmode="tel"></label>
+      <label class="full">Ghi chú<input class="f" id="so_old_note" placeholder="VD: đăng ký từ tháng 11, chưa được thêm vào sổ"></label></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Quay lại</button><button class="btn pri" id="ok">Thêm vào sổ</button></div>`);
+    Q$('#x').onclick=()=>addStudent(cls);
+    Q$('#ok').onclick=()=>{
+      if(!bookOpen(cls))return;
+      const so=S.so[cls],ten=Q$('#so_old_ten').value.trim().replace(/\s+/g,' '),d=new Date(Q$('#so_old_vao').value+'T00:00');
+      if(!ten){toast('Nhập họ tên học sinh');Q$('#so_old_ten').focus();return}
+      if(!Number.isFinite(+d)){toast('Chọn ngày vào lớp');return}
+      if(so.st.some(x=>unacc((x.ho+' '+x.ten).trim())===unacc(ten))&&!confirm(ten+' đã có trong sổ '+cls+'. Vẫn thêm một dòng nữa?'))return;
+      const proto=so.st[0]||{};
+      const blank=v=>Array.isArray(v)?v.map(blank):v&&typeof v==='object'&&!(v instanceof Date)?Object.fromEntries(Object.keys(v).map(k=>[k,typeof v[k]==='boolean'?false:typeof v[k]==='number'?0:blank(v[k])])):typeof v==='string'?'':v;
+      const st=blank(JSON.parse(JSON.stringify(proto)));
+      const mx=Math.max(0,...so.st.map(x=>parseInt(String(x.ma||'').replace(/\D/g,''),10)).filter(n=>!isNaN(n)));
+      const parts=ten.split(' ');
+      Object.assign(st,{id:nid('h'),ma:String(mx+1).padStart(2,'0'),ho:parts.slice(0,-1).join(' '),ten:parts.slice(-1)[0],vao:VN(d),lopHist:[],hb:{},ly:{},sdtPh:Q$('#so_old_sdt').value.trim(),note:Q$('#so_old_note').value.trim(),themTuSo:{by:meNow(),at:Date.now()}});
+      delete st.notes;delete st.nxTong;so.st.push(st);
+      schedP();closeMd();rerender();toast('Đã thêm '+ten+' vào sổ '+cls+' – mã '+st.ma);
+    };
+  };
   const addStudent=cls=>{
     if(!bookOpen(cls))return;
-    window.hmForm();
-    const md=Q$('#md'),lop=md.querySelector('#h_lop');
-    lop.value=cls;
-    lop.dispatchEvent(new Event('change',{bubbles:true}));
-    lockClass(lop);
-    md.querySelector('h3').textContent='Thêm học sinh vào sổ '+cls;
-    const save=md.querySelector('#ok'),baseSave=save.onclick;
-    save.onclick=function(){
-      if(!bookOpen(cls))return;
-      const previous=new Set(S.hsMoi);
-      // The shared form navigates to hs-moi before the hash handler mounts that view.
-      const list=VIEWS['hs-moi'];
-      VIEWS['hs-moi']=el=>{if(el)list(el)};
-      try{baseSave.apply(this,arguments)}finally{VIEWS['hs-moi']=list}
-      const h=S.hsMoi.find(item=>!previous.has(item));
-      if(!h)return;
-      location.hash='#so-web';rerender();
-      hmVao(h);
-      lockClass(md.querySelector('#v_c'));
-      const step=md.querySelector('#v_d');
-      const confirm=md.querySelector('#ok'),baseConfirm=confirm.onclick;
-      confirm.onclick=function(){
-        if(!bookOpen(cls))return;
-        if(!step.value){toast('Chọn buổi bắt đầu học');step.focus();return}
-        baseConfirm.apply(this,arguments);
-      };
-      const overlay=Q$('#ov');
-      const dismissal=new MutationObserver(()=>{
-        if(overlay.classList.contains('on')&&md.contains(step))return;
-        dismissal.disconnect();
-        if(!h.vao)toast('Đã lưu '+h.ten+' vào Danh sách học sinh mới – chưa chuyển vào sổ.');
-      });
-      dismissal.observe(overlay,{attributes:true,attributeFilter:['class']});
-      dismissal.observe(md,{childList:true});
+    let q='';
+    const draw=()=>{
+      const L=waiting().filter(h=>!q||unacc(h.ten+' '+(h.info?.sdtPh||'')+' '+(h.info?.sdt||'')+' '+(h.lopDK||h.lopTam||'')).includes(q))
+        .sort((a,b)=>(b.lopDK===cls)-(a.lopDK===cls)||new Date(b.ngay)-new Date(a.ngay));
+      const box=Q$('#soPickList');if(!box)return;
+      box.innerHTML=L.slice(0,60).map(h=>`<tr><td><b>${esc_(h.ten)}</b><small>${esc_(h.info?.sdtPh||h.info?.sdt||'')}</small></td><td>${esc_(h.lopDK||h.lopTam||'—')}</td><td>${h.ngay?fd(new Date(h.ngay)):'—'}</td><td>${h.pt?esc_(short(h.pt)):'<span class="muted">Chưa ai nhận</span>'}</td><td><button class="btn sm pri" data-sopick="${esc_(h.id)}">Chuyển vào sổ</button></td></tr>`).join('')
+        ||`<tr><td colspan="5" class="muted" style="padding:12px">Không có học sinh đăng ký nào đang chờ vào lớp${q?' khớp với tìm kiếm':''}.</td></tr>`;
+      box.querySelectorAll('[data-sopick]').forEach(b=>b.onclick=()=>{const h=(S.hsMoi||[]).find(x=>x.id===b.dataset.sopick);if(h)pickExisting(cls,h)});
     };
+    openMd(`<h3>Thêm học sinh vào sổ ${esc_(cls)}</h3>
+      <div class="muted" style="font-size:12.5px;margin:-4px 0 8px">Học sinh mới phải có hồ sơ trong <b>Danh sách học sinh mới</b> (nhân viên thêm hoặc form đăng ký online). Sổ không tạo hồ sơ học sinh mới và không tự gán người nhận ca.</div>
+      <div class="hsec">1. Học sinh đã đăng ký, chưa vào lớp</div>
+      <input class="f" id="soPickQ" placeholder="Tìm tên, SĐT, lớp đăng ký…" style="margin:6px 0">
+      <div class="tw" style="max-height:46vh;overflow:auto"><table class="hm-t"><thead><tr><th>Học sinh</th><th>Lớp đăng ký</th><th>Ngày ĐK</th><th>Người nhận ca</th><th></th></tr></thead><tbody id="soPickList"></tbody></table></div>
+      <div class="hsec" style="margin-top:12px">2. Học sinh cũ chưa có tên trong sổ</div>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">Đã đăng ký từ trước nhưng chưa được thêm vào sổ – chỉ thêm dòng vào sổ.</span><button class="btn" id="soOldBtn">＋ Thêm học sinh cũ</button></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="x">Đóng</button></div>`);
+    Q$('#md').classList.add('wide');
+    Q$('#x').onclick=closeMd;Q$('#soOldBtn').onclick=()=>addOld(cls);
+    const qi=Q$('#soPickQ');qi.oninput=()=>{q=unacc(qi.value);draw()};
+    draw();
   };
   const base=VIEWS['so-web'];
   VIEWS['so-web']=Object.assign(function(el){
