@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=54;</script>
+<script>window.VLSN_BUILD=55;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -5135,7 +5135,7 @@ function collectAll(){
   Object.entries(S.dt).forEach(([mk,L])=>L.forEach(s=>put('dt',s.id,{mk,s})));
   S.notif.forEach(x=>{if(!x.nid)x.nid=nid('n')});
   ['kem','series','projects','soan','cm','notif','free','vp','dx','cmBai'].forEach(c=>{const [g,key]=ARR[c];g().forEach(x=>{if(c!=='notif'&&!x[key])x[key]=nid(c);put(c,x[key],x)})});
-  Object.entries(S.so).forEach(([cls,so])=>put('so',cls,so));
+  Object.entries(S.so).forEach(([cls,so])=>{soPrune(so);put('so',cls,so)});
   {const G={};Object.entries(S.fb||{}).forEach(([k,v])=>{const c=k.slice(0,k.indexOf('|'));(G[c]??={})[k]=v});Object.entries(G).forEach(([c,o])=>put('fb',c,o))}
   if(typeof ltData==='function')ltData();Object.entries(S.ltc||{}).forEach(([cls,o])=>put('ltc',cls,o));
   KV_KEYS.forEach(k=>put('kv',k,S[k]??{}));
@@ -5349,6 +5349,18 @@ async function saveBook(row){
 const jEq=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 const isPlainObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const isIdArr=v=>Array.isArray(v)&&v.every(x=>isPlainObj(x)&&x.id!=null);
+/* 17/12: học sinh đã ghi nghỉ / chuyển lớp không được quay lại danh sách đang học của sổ.
+   Khi gộp với bản của người khác (máy khác vẫn còn dòng HS đó và vừa sửa điểm danh/BTVN), mergeJSON giữ lại dòng ấy
+   → HS đã xoá tên hiện lại trong sổ. Bỏ khỏi so.st mọi HS có id nằm trong so.quit / so.moved. */
+function soPrune(so){
+  if(!so||!Array.isArray(so.st))return false;
+  const gone=new Set();
+  (so.quit||[]).forEach(q=>{const id=q&&q.st&&q.st.id;if(id!=null)gone.add(String(id))});
+  (so.moved||[]).forEach(m=>{const id=m&&m.st&&m.st.id;if(id!=null)gone.add(String(id))});
+  if(!gone.size)return false;
+  const n=so.st.length;so.st=so.st.filter(x=>!(x&&x.id!=null&&gone.has(String(x.id))));
+  return so.st.length!==n;
+}
 function mergeJSON(base,local,remote){
   if(jEq(local,remote))return local;
   if(jEq(local,base))return remote;   // mình không đổi chỗ này → lấy của máy chủ
@@ -5375,7 +5387,7 @@ function finishGuarded(row,savedJ,at){
   if(savedJ===row.j){SNAP.set(k,row.j);SRV_J.set(k,savedJ);SNAP_AT.set(k,at);return}
   // Đã gộp với thay đổi của người khác: đưa bản gộp vào máy, giữ cả những gì vừa gõ thêm trong lúc lưu.
   const cur=collectAll().get(k);
-  const installJ=cur&&cur.j!==row.j?JSON.stringify(mergeJSON(parseJ(row.j),parseJ(cur.j),parseJ(savedJ))):savedJ;
+  let installJ=savedJ;if(cur&&cur.j!==row.j){const mj=mergeJSON(parseJ(row.j),parseJ(cur.j),parseJ(savedJ));if(row.c==='so')soPrune(mj);installJ=JSON.stringify(mj)}
   applyRemote([{c:row.c,id:row.id,j:installJ,updated_at:at}],true);
   if(installJ!==savedJ)SNAP.set(k,savedJ);
   SRV_J.set(k,savedJ);SNAP_AT.set(k,at);
@@ -5394,7 +5406,7 @@ async function saveGuarded(row){ // 'ok' | 'rej' (không có quyền)
     if(error)throw error;
     if(!remote){if(!at)return 'rej';at=null;continue} // bản ghi đã bị xoá trên máy chủ → tạo lại
     if(at&&remote.updated_at===at)return 'rej';        // không ai sửa mà vẫn không ghi được → không có quyền
-    const merged=mergeJSON(parseJ(base),parseJ(row.j),parseJ(remote.j));
+    const merged=mergeJSON(parseJ(base),parseJ(row.j),parseJ(remote.j));if(row.c==='so')soPrune(merged);
     base=remote.j;at=remote.updated_at;j=JSON.stringify(merged);
     if(jEq(merged,parseJ(remote.j))){finishGuarded(row,remote.j,remote.updated_at);return 'ok'}
   }
@@ -8405,8 +8417,8 @@ function hmReviewNotes(){
 }
 /* ---- form thêm / sửa ---- */
 const MTS=['Lấy lại gốc lý','Học cơ bản đáp ứng điểm trên trường','Học để thi đại học điểm cao','Được định hướng tư duy, động lực học'];
-function hmForm(h){const isNew=!h;if(isNew&&hmBlockTS())return;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{files:[]},mt:{},mon:[],kenh:{},giaSu:{}};const ts=isTSOnly(),tsReadOnly=ts;
-  const ro=ts||(!isNew&&!isAdm()&&isQLd()&&!isTPQL()&&!!h.pt&&h.pt!==meNow());
+function hmForm(h){const isNew=!h;h=h||{id:nid('hm'),ngay:day0(NOW),info:{},kq:{files:[]},mt:{},mon:[],kenh:{},giaSu:{}};const ts=isTSOnly(),tsReadOnly=ts&&!isNew;
+  const ro=tsReadOnly||(!isNew&&!isAdm()&&isQLd()&&!isTPQL()&&!!h.pt&&h.pt!==meNow());
   const I=h.info||{},K=h.kenh||{},G=h.giaSu||{},M=h.mt||{};const V=(x)=>esc(x==null?'':String(x));
   const ck=(grp,k,lab,on)=>`<button type="button" data-ck="${grp}" data-k="${k}" class="${on?'on':''}">${lab}</button>`;
   const C=classes().filter(c=>S.so&&S.so[c.ten]).sort((a,b)=>a.ten.localeCompare(b.ten,'vi',{numeric:true}));
@@ -8480,7 +8492,7 @@ function hmForm(h){const isNew=!h;if(isNew&&hmBlockTS())return;h=h||{id:nid('hm'
 Đọc bài làm (kể cả chữ viết tay, phần giáo viên chấm nếu có) rồi trả về JSON: {"diem":"điểm nếu thấy trên bài, không thấy thì để trống","nx":"nhận xét 3–5 câu bằng tiếng Việt gửi phụ huynh: phần con làm tốt, phần còn hổng kiến thức (nêu cụ thể chủ đề), đề xuất lộ trình / lớp phù hợp. Gọi học sinh là con, giọng ấm áp, không bịa điểm."}`,img);
       if(r){if(r.nx)Q$('#h_nx').value=String(r.nx).trim();if(r.diem&&!Q$('#h_dv').value)Q$('#h_dv').value=r.diem;st.textContent='🤖 AI đã viết nhận xét – đọc lại và sửa nếu cần.'}}catch(err){st.textContent='⚠ '+(typeof aiErr==='function'?aiErr(err):'AI chưa đọc được ảnh')+' – nhập nhận xét tay.'}};
   if(Q$('#h_del'))Q$('#h_del').onclick=()=>{if(hmBlockTS()||!confirm('Xóa học sinh '+(h.ten||'')+' khỏi danh sách học sinh mới?'))return;S.hsMoi=S.hsMoi.filter(x=>x!==h&&x.id!==h.id);schedP();closeMd();rerender();toast('Đã xóa')};
-  Q$('#ok').onclick=()=>{if(hmBlockTS())return;
+  Q$('#ok').onclick=()=>{if(!isNew&&hmBlockTS())return;
     if(!isNew){const cur=(S.hsMoi||[]).find(x=>x.id===h.id);if(cur)h=cur}
     if(ro)return;const g=id=>{const e=Q$('#'+id);return e?e.value.trim():''};const ten=g('h_ten');if(!ten){toast('Nhập họ và tên học sinh');Q$('#h_ten').focus();return}
     const lop=g('h_lop'),lopTam=lop.startsWith('tam:')?lop.slice(4):'';
@@ -8762,9 +8774,9 @@ VIEWS['hs-moi']=el=>{hmRelink();const me=meNow();const L0=(el.__mine?hmVis():hmL
   });
   if(HMV.f&&(HMV.f!=='ton'||(!el.__mine&&(isQLd()||isAdm()))))L=L.filter(h=>HMV.f==='ton'?hmBacklog(h):hmSt(h).k===HMV.f);if((hmViewAll()||(hmQLXemHet()&&!el.__mine))&&HMV.nv)L=L.filter(h=>(h.pt||'')===(HMV.nv==='_'?'':HMV.nv));
   L=L.slice().sort((a,b)=>(b.ngay||0)-(a.ngay||0));const cnt=k=>L0.filter(h=>hmSt(h).k===k).length;
-  const canAdd=!ts&&(isQLd()||isAdm());
+  const canAdd=ts||isQLd()||isAdm();
   const feeClasses=new Map([['Đã báo HP','hm-w'],['Hoàn thành HP','hm-ok'],['Không học','hm-n']]);
-  el.innerHTML=`<div class="top"><div><h1>Danh sách học sinh mới</h1><p class="sub">${ts?'Tất cả học sinh mới · Chỉ xem.':hmViewAll()?'Tất cả học sinh mới – lọc theo nhân viên phụ trách.':hmQLXemHet()&&!el.__mine?'Tất cả học sinh mới – bạn chỉ sửa được ca mình phụ trách (ca của người khác chỉ xem).':'Học sinh thuộc lớp bạn quản lý, ca bạn phụ trách và học sinh đang chờ nhận ca.'}</p></div><div class="row">${canAdd?'<button class="btn pri" id="hmAdd">＋ Thêm học sinh</button>':''}</div></div>
+  el.innerHTML=`<div class="top"><div><h1>Danh sách học sinh mới</h1><p class="sub">${ts?'Tất cả học sinh mới · Bạn thêm được học sinh mới; học sinh đã có chỉ xem.':hmViewAll()?'Tất cả học sinh mới – lọc theo nhân viên phụ trách.':hmQLXemHet()&&!el.__mine?'Tất cả học sinh mới – bạn chỉ sửa được ca mình phụ trách (ca của người khác chỉ xem).':'Học sinh thuộc lớp bạn quản lý, ca bạn phụ trách và học sinh đang chờ nhận ca.'}</p></div><div class="row">${canAdd?'<button class="btn pri" id="hmAdd">＋ Thêm học sinh</button>':''}</div></div>
     ${showDupModal||HMV.dup||showNotes?`<div class="hm-flags">
      ${showDupModal?`<button type="button" class="btn ${duplicates.groups.length?'hm-b':'hm-n'}" data-hm-dups>${duplicates.groups.length?`⚠ Có ${duplicates.groups.length} nhóm data trùng lặp`:`Nhóm đã xác nhận (${S.hmDupOk.length})`}</button>`:''}
      ${duplicates.groups.length||HMV.dup?`<button type="button" class="sfc ${HMV.dup?'on':''}" data-hm-filter-dups aria-pressed="${HMV.dup}">Chỉ data trùng</button>`:''}
@@ -11382,7 +11394,6 @@ let syncTsSourceFromManagement;
     };
   }
   function testReady(row){
-    if(hmBlockTS())return false;
     if(!row.ten?.trim()||!row.lop?.trim()||!campuses().includes(row.coso)){
       toast('Bổ sung Tên, Lớp đăng kí và Cơ sở trước khi chuyển');
       return false;
@@ -11390,7 +11401,6 @@ let syncTsSourceFromManagement;
     return confirm('Xác nhận đã test và chuyển học sinh sang phòng quản lý?');
   }
   function markTested(row){
-    if(hmBlockTS())return;
     let h=managementRow(row);
     if(!row.hmId&&!h){
       h={id:newId(),ngay:new Date(dayNow()+'T00:00:00'),ten:row.ten,lopDK:row.lop,coso:row.coso,
@@ -11418,7 +11428,7 @@ let syncTsSourceFromManagement;
     el.querySelector('.ts34-scroll').scrollLeft=left;
   };
   function transfer(el,row){
-    if((managementRow(row)&&hmBlockTS())||!isTS()||row.transferred||S.ts.cs.some(r=>r.dataId===row.id)||!careEligible.includes(row.status))return;
+    if(!isTS()||row.transferred||S.ts.cs.some(r=>r.dataId===row.id)||!careEligible.includes(row.status))return;
     update(el,()=>{
       const {ten,lop,ph,hs,sale,coso,nguon,nguonGhi,nguonLink}=row;
       const care={...addCare(),ten,lop,ph,hs,sale,coso,nguon,nguonGhi,nguonLink,dataId:row.id};
