@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<script>window.VLSN_BUILD=56;</script>
+<script>window.VLSN_BUILD=57;</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VLSN – Quản lý Team</title>
@@ -18350,7 +18350,11 @@ try{rerender()}catch(e){}
   const colors = [
     ['#d6f2df', '#147a3c'], ['#fff1c7', '#8a6200'], ['#fde0de', '#b3261e'], ['#eceff0', gray]
   ];
-  const width = 1080, margin = 24, pageSize = 10;
+  const width = 1080, margin = 24, sizeKey = 'vlsn-akq-size';
+  let pageSize = 10;
+  const presets = [5, 8, 10, 15];
+  const clampSize = n => Math.min(30, Math.max(1, Math.round(+n) || 10));
+  try { const v = localStorage.getItem(sizeKey); if (v) pageSize = clampSize(v); } catch (_) {}
   const allowed = () => isAdmin() || has(ME(), 'Trưởng phòng quản lý') ||
     (isQL() && (has(ME(), 'Nhân sự quản lý') || vtOf(ME()).includes('Quản lý')));
   const shortDate = date => p2(date.getDate()) + '/' + p2(date.getMonth() + 1);
@@ -18630,6 +18634,11 @@ try{rerender()}catch(e){}
             ${col === latest ? 'checked' : ''}> ${col.kind === 'bt' ? '' : col.label + ' · '}${col.day || 'Cột ' + (col.i + 1)}</label>`).join('') ||
             '<span class="muted">Chưa có cột</span>'}</div></fieldset>`;
       }).join('')}</div>
+      <div class="row" data-akq-size style="gap:8px 16px;flex-wrap:wrap;margin:4px 0 2px;align-items:center">
+        <b>Số học sinh mỗi ảnh:</b>
+        ${presets.map(n => `<label style="white-space:nowrap"><input type="radio" name="akqSize" value="${n}" ${n === pageSize ? 'checked' : ''}> ${n} bạn</label>`).join('')}
+        <label style="white-space:nowrap">Số khác: <input type="number" class="f" data-akq-custom min="1" max="30" step="1" style="width:70px" value="${presets.includes(pageSize) ? '' : pageSize}" placeholder="1–30"></label>
+      </div>
       <div aria-label="Xem trước" data-akq-preview style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="btn" data-akq-close>Đóng</button>
@@ -18699,6 +18708,22 @@ try{rerender()}catch(e){}
       }
     }
     options.onchange = redraw;
+    const sizeBox = modal.querySelector('[data-akq-size]');
+    const custom = sizeBox.querySelector('[data-akq-custom]');
+    sizeBox.onchange = e => {
+      if (e.target === custom) {
+        if (custom.value === '') return;
+        pageSize = clampSize(custom.value);
+        custom.value = pageSize;
+        sizeBox.querySelectorAll('input[type=radio]').forEach(r => { r.checked = +r.value === pageSize; });
+        if (presets.includes(pageSize)) custom.value = '';
+      } else {
+        pageSize = clampSize(e.target.value);
+        custom.value = '';
+      }
+      try { localStorage.setItem(sizeKey, String(pageSize)); } catch (_) {}
+      redraw();
+    };
     modal.querySelector('[data-akq-close]').onclick = closeMd;
     modal.querySelector('[data-akq-zalo]').onclick = openChat;
     all.onclick = async () => {
