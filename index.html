@@ -3729,15 +3729,19 @@ function soNxModal(c,st,kind,i,f){
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">${ed?'Hủy':'Đóng'}</button>${ed?'<button class="btn pri" id="ok">Lưu nhận xét</button>':''}</div>`);
   $('#md').classList.add('wide');$('#x').onclick=closeMd;if(ed)$('#ok').onclick=()=>{x[f]=$('#snx').value.trim();closeMd();rerender();toast('Đã lưu nhận xét')};
 }
+const soDaHoc=st=>!!st&&((typeof hasMa==='function'&&hasMa(st))||(st.att||[]).some(a=>a&&a!=='new'&&String(a).trim())||(st.bt||[]).some(b=>b&&String(b.p||'').trim())||(st.k15||[]).concat(st.k50||[]).some(k=>k&&String(k.d||'').trim()));
 function soStudentModal(c,st){
   const so=S.so[c.ten],isNew=!st;st=st||{id:nid('h'),ma:'',ho:'',ten:'',vao:fd(NOW)+'/'+NOW.getFullYear(),att:Array(10).fill(''),bt:[...Array(5)].map(()=>({p:'',nx:'',m:false})),k15:[...Array(4)].map(()=>({d:'',nx:'',l:'',nxl:''})),k50:[{d:'',nx:'',l:'',nxl:''}],hb:{}};
   openMd(`<h3>${isNew?'Thêm học sinh':'Sửa học sinh'} – ${esc(c.ten)}</h3><div class="fm">
    <label>Mã HS<input class="f" id="ss_ma" value="${esc(st.ma)}"></label><label>Ngày vào lớp<input class="f" id="ss_v" value="${esc(st.vao)}" placeholder="dd/mm/yyyy"></label>
    <label>Họ và tên đệm<input class="f" id="ss_h" value="${esc(st.ho)}"></label><label>Tên<input class="f" id="ss_t" value="${esc(st.ten)}"></label></div>
-   <div class="row" style="justify-content:space-between">${!isNew?'<button class="btn danger" id="ss_del">🗑 Xóa học sinh</button>':'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${isNew?'Thêm':'Lưu'}</button></div></div>`);
+   <div class="row" style="justify-content:space-between">${!isNew?(soDaHoc(st)?'<button class="btn danger" id="ss_del">⛔ Xóa tên – chuyển vào DS nghỉ</button>':'<button class="btn danger" id="ss_del">🗑 Xóa dòng ghi nhầm</button>'):'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${isNew?'Thêm':'Lưu'}</button></div></div>`);
   $('#x').onclick=closeMd;
   $('#ok').onclick=()=>{const ten=$('#ss_t').value.trim(),ho=$('#ss_h').value.trim();if(!ten){toast('Nhập tên học sinh');return}Object.assign(st,{ma:$('#ss_ma').value.trim(),ho,ten,vao:$('#ss_v').value.trim()});if(isNew)so.st.push(st);closeMd();rerender();toast(isNew?'Đã thêm '+ten:'Đã lưu')};
-  if($('#ss_del'))$('#ss_del').onclick=()=>confirmDel('Xóa học sinh '+esc(st.ho+' '+st.ten)+'?','Toàn bộ điểm danh, BTVN, điểm kiểm tra của học sinh này trong sổ cũng bị xóa.','Xóa',()=>{so.st=so.st.filter(x=>x!==st);toast('Đã xóa học sinh')});
+  /* 17/12: xoá tên học sinh đã học (có mã hoặc đã điểm danh) = cho nghỉ học → chuyển vào danh sách nghỉ (không xoá hẳn).
+     Xoá hẳn thì Google Sheet vẫn còn dòng → đồng bộ thêm lại HS vào sổ. HS trong so.quit thì đồng bộ bỏ qua. */
+  if($('#ss_del'))$('#ss_del').onclick=()=>{if(soDaHoc(st)){closeMd();quitModal(c,st,{src:'Xóa tên khỏi sổ theo dõi'});return}
+    confirmDel('Xóa dòng '+esc(st.ho+' '+st.ten)+'?','Chỉ dùng cho dòng ghi nhầm / trùng (chưa có mã, chưa điểm danh). Nhớ xoá cả dòng này trên Google Sheet sổ của lớp, nếu không đồng bộ sẽ thêm lại.','Xóa dòng',()=>{so.st=so.st.filter(x=>x!==st);toast('Đã xóa dòng ghi nhầm')})};
 }
 // học sinh lớp khác đến học bù trong buổi trực lớp này – đồng bộ hai chiều với sổ theo dõi
 // sĩ số buổi trực lớp lấy từ điểm danh sổ web (có mặt gồm x, xm; tổng không tính học sinh chưa vào lớp)
