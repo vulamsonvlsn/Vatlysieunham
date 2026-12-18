@@ -2370,7 +2370,8 @@ function bindDel(it){const b=$('#delCa');if(!b||b.disabled)return;b.onclick=()=>
 S.notif=[];
 function notify(to,text,it,{reportKey}={}){if(!to||to===ME())return;S.notif.unshift({to,text,id:it?.id,at:new Date(NOW.getTime()+S.notif.length*1000),read:false,...(reportKey?{reportKey}:{})})}
 function bell(){const mine=S.notif.filter(n=>n.to===ME());const un=mine.filter(n=>!n.read).length;
-  return `<button class="btn bell" id="bellBtn" aria-label="Thông báo${un?': '+un+' chưa đọc':''}">🔔${un?`<span class="bdg">${un}</span>`:''}</button>`}
+  let qb='';try{qb=window.__qlBtn?window.__qlBtn():''}catch(e){}
+  return qb+`<button class="btn bell" id="bellBtn" aria-label="Thông báo${un?': '+un+' chưa đọc':''}">🔔${un?`<span class="bdg">${un}</span>`:''}</button>`}
 function openBell(){const mine=S.notif.filter(n=>n.to===ME());
   openMd(`<h3>Thông báo của ${esc(short(ME()))}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Bản chạy thật gửi cùng nội dung qua <b>email</b> tới ${esc(byName[ME()]?.email||'email của bạn')}.</div>
    <div class="nlist">${mine.map((n,i)=>`<div class="nit ${n.read?'':'un'}" data-ni="${i}" role="button" tabindex="0"><div>${esc(cmNoticeText(n))}</div><div class="muted" style="font-size:12px">${fd(n.at)} ${ft(n.at)}</div></div>`).join('')||'<div class="muted">Chưa có thông báo.</div>'}</div>
@@ -5129,7 +5130,7 @@ const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
 S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
-const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','ktThang','ktNote'];
+const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','qlViec','ktThang','ktNote'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
   cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
@@ -8624,6 +8625,62 @@ function hmUndo(h){
   }
   delete h.vao;delete h.vao2;schedP();rerender();toast('Đã hoàn tác – gỡ học sinh khỏi lớp');
 }
+/* ================= 18/12: VIỆC PHÒNG QUẢN LÝ CẦN XỬ LÝ =================
+   Thầy Sơn: cảnh báo cho phòng QL những việc cần giải quyết, hiện 1 lần; xong thì không nhắc lại;
+   1 người xử lý xong thì người khác cũng không thấy nữa (trạng thái dùng chung, lưu ở kv qlViec trên máy chủ).
+   - Việc tự phát hiện (tự hết khi dữ liệu đã đúng): HS vào lớp chưa có mã · HS chuyển vào lớp mà không có dòng trong sổ · 2 dòng cùng tên trong 1 sổ.
+   - Việc giao sẵn (S.qlViec.items): danh sách ca cần làm tay (vd. 87 ca xoá tên bị Sheet thêm lại, dòng cần xoá trên Sheet).
+   - S.qlViec.done[id]={by,at,ten}: ai bấm "Đã xử lý" → ẩn với mọi người; quản trị xem lại được và mở lại. */
+if(!S.qlViec||typeof S.qlViec!=='object'||Array.isArray(S.qlViec))S.qlViec={};
+const qlN=s=>String(s||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim();
+const qlAll=(me=ME())=>isAdmin(me)||has(me,'Trưởng phòng quản lý');
+const qlLop=(me=ME())=>{const C=classes();if(qlAll(me))return C;return C.filter(c=>qlN(c.ql)===qlN(me))};
+const QL_LOAI={chuaMa:'Chưa có mã HS',matDong:'Không có trong sổ',trung:'Trùng tên trong sổ',xoaTen:'Xoá tên bị thêm lại',sheet:'Sửa trên Google Sheet',khac:'Việc khác'};
+function qlTasks(me=ME()){
+  const C=qlLop(me),names=new Set(C.map(c=>c.ten)),out=[];
+  const inQuit=(so,n)=>[...(so.quit||[]),...(so.moved||[])].some(q=>q&&q.st&&qlN(fullHS(q.st))===n);
+  C.forEach(c=>{const so=S.so[c.ten];if(!so||!Array.isArray(so.st))return;
+    so.st.forEach(st=>{if(typeof soNoMaKeep==='function'&&soNoMaKeep(st))out.push({id:'chuaMa|'+c.ten+'|'+st.id,loai:'chuaMa',cls:c.ten,ten:fullHS(st),
+      t:'đã chuyển vào lớp nhưng chưa có mã HS',goi:'Mở sổ → bấm “+ mã” để nhập mã. Nếu HS đã nghỉ: “Xóa tên – chuyển vào DS nghỉ”.'})});
+    const G=new Map();so.st.forEach(st=>{const n=qlN(fullHS(st));if(!n)return;if(!G.has(n))G.set(n,[]);G.get(n).push(st)});
+    G.forEach(L=>{if(L.length<2)return;const ids=L.map(x=>x.id).sort().join(',');
+      out.push({id:'trung|'+c.ten+'|'+ids,loai:'trung',cls:c.ten,ten:fullHS(L[0]),t:L.length+' dòng cùng tên ('+L.map(x=>hasMa(x)?'mã '+x.ma:'không mã').join(' · ')+')',
+        goi:'Nếu là 1 bạn: giữ dòng đúng, xoá dòng thừa (trên web và trên Google Sheet). Nếu là 2 bạn khác nhau: bấm “Đã xử lý”.'})});
+  });
+  (S.hsMoi||[]).forEach(h=>[h.vao,h.vao2].forEach(v=>{if(!v||!names.has(v.cls))return;const so=S.so[v.cls];if(!so)return;const n=qlN(h.ten);
+    if(so.st.some(x=>x.id===v.stId||qlN(fullHS(x))===n)||inQuit(so,n))return;
+    out.push({id:'matDong|'+v.cls+'|'+v.stId,loai:'matDong',cls:v.cls,ten:h.ten,t:'đã chuyển vào lớp (Danh sách HS mới) nhưng không có dòng trong sổ, cũng không có trong DS nghỉ',
+      goi:'Nếu HS vẫn học: thêm lại vào sổ. Nếu đã nghỉ: ghi vào DS nghỉ.'})}));
+  (S.qlViec.items||[]).forEach(it=>{if(!it||!names.has(it.cls))return;const so=S.so[it.cls];
+    if(it.loai==='xoaTen'&&so){const n=qlN(it.ten);if(!so.st.some(x=>qlN(fullHS(x))===n)||inQuit(so,n))return} // đã xử lý trên web → tự hết
+    out.push(Object.assign({goi:''},it))});
+  const done=S.qlViec.done||{};
+  return out.filter(x=>!done[x.id]);
+}
+const qlDone=(me=ME())=>{const C=new Set(qlLop(me).map(c=>c.ten));return Object.entries(S.qlViec.done||{}).filter(([id])=>C.has(id.split('|')[1])).map(([id,d])=>Object.assign({id},d)).sort((a,b)=>String(b.at).localeCompare(String(a.at)))};
+function qlBtn(){if(!(isQL()||qlAll()))return '';const n=qlTasks().length;if(!n)return '';
+  return `<button class="btn qlv-btn" id="qlvBtn" title="Việc phòng quản lý cần xử lý">📋 Cần xử lý <span class="bdg">${n}</span></button>`}
+function qlOpen(){
+  const T=qlTasks(),by=new Map();T.forEach(x=>{if(!by.has(x.cls))by.set(x.cls,[]);by.get(x.cls).push(x)});
+  const D=qlAll()?qlDone():[];
+  openMd(`<h3>📋 Việc cần xử lý (${T.length})</h3>
+    <div class="muted" style="font-size:12.5px;margin-top:-6px">Các lớp bạn quản lý. Việc nào xong sẽ tự biến mất (hoặc bấm “Đã xử lý”) – người khác cũng không thấy lại.</div>
+    <div class="qlv-list">${[...by].map(([cls,L])=>`<div class="qlv-cls"><div class="qlv-h"><b>${esc(cls)}</b> <span class="muted">${L.length} việc</span><button class="btn sm" data-qlso="${esc(cls)}">Mở sổ</button></div>
+      ${L.map(x=>`<div class="qlv-it"><div><span class="chip qlv-${esc(x.loai)}">${esc(QL_LOAI[x.loai]||x.loai)}</span> <b>${esc(x.ten||'')}</b> ${esc(x.t||'')}${x.goi?`<div class="muted" style="font-size:12.5px">${esc(x.goi)}</div>`:''}</div>
+        <button class="btn sm" data-qldone="${esc(x.id)}">✓ Đã xử lý</button></div>`).join('')}</div>`).join('')||'<div class="muted" style="padding:12px 0">✓ Không còn việc nào cần xử lý.</div>'}</div>
+    ${D.length?`<details style="margin-top:10px"><summary>Đã xử lý (${D.length})</summary>${D.slice(0,200).map(d=>`<div class="qlv-it"><div class="muted" style="font-size:12.5px">${esc(d.id.split('|').slice(0,2).join(' · '))} – ${esc(d.ten||'')} · ${esc(d.by||'')} ${d.at?esc(new Date(d.at).toLocaleString('vi-VN')):''}</div><button class="btn sm ghost" data-qlopen="${esc(d.id)}">Mở lại</button></div>`).join('')}</details>`:''}
+`);
+  $$('[data-qlso]').forEach(b=>b.onclick=()=>{SOV.cls=b.dataset.qlso;SOV.open=true;closeMd();location.hash='so-web';render()});
+  $$('[data-qldone]').forEach(b=>b.onclick=()=>{const x=T.find(t=>t.id===b.dataset.qldone);S.qlViec.done=S.qlViec.done||{};
+    S.qlViec.done[b.dataset.qldone]={by:ME(),at:new Date().toISOString(),ten:x?.ten||''};schedP();toast('Đã đánh dấu xử lý – người khác sẽ không thấy việc này nữa');try{rerender()}catch(e){}qlOpen()});
+  $$('[data-qlopen]').forEach(b=>b.onclick=()=>{if(S.qlViec.done)delete S.qlViec.done[b.dataset.qlopen];schedP();try{rerender()}catch(e){}qlOpen()});
+}
+window.__qlBtn=qlBtn;
+document.addEventListener('click',e=>{if(e.target.closest('#qlvBtn'))qlOpen()});
+{const st=document.createElement('style');st.textContent='.qlv-btn{background:#FBE3E1;color:#A32D2D;border-color:#F3B9B4;font-weight:700}.qlv-btn .bdg{position:static;margin-left:4px;background:#A32D2D;color:#fff;border-radius:999px;padding:0 7px;font-size:12px}.qlv-list{max-height:60vh;overflow:auto;margin-top:8px}.qlv-cls{border:1px solid #E5E7E0;border-radius:12px;padding:8px 10px;margin-bottom:8px}.qlv-h{display:flex;gap:8px;align-items:center;margin-bottom:4px}.qlv-h .btn{margin-left:auto}.qlv-it{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-top:1px dashed #E5E7E0}.qlv-it .btn{flex:none}.qlv-chuaMa,.qlv-matDong{background:#FBE3E1;color:#A32D2D}.qlv-trung{background:#FFF1D6;color:#8A5A00}.qlv-xoaTen,.qlv-sheet{background:#E3EEFB;color:#245C99}';document.head.appendChild(st)}
+/* Hiện bảng việc 1 lần mỗi ngày khi mở web (phòng QL / quản trị, có việc trong lớp mình quản lý) */
+setTimeout(()=>{try{if(!(isQL()||qlAll()))return;const n=qlTasks().length;if(!n)return;const k='vlsn-qlv-'+ME()+'-'+iso(new Date());if(localStorage.getItem(k))return;localStorage.setItem(k,'1');if($('#ov')?.classList.contains('on'))return;qlOpen()}catch(e){console.error('việc QL',e)}},2500);
+
 /* ---- trang danh sách học sinh mới ---- */
 /* chạy sau khi web chụp mốc dữ liệu lúc khởi động, để thay đổi được lưu lên máy chủ */
 let hmRelinkReady=false;
