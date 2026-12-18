@@ -3303,7 +3303,7 @@ const cmPill=x=>{const s=cmState(x);return s?`<span class="pill s-${s==='Hoàn t
 const cmReviewTo=ta=>byName[ta]?.dandat||'Vũ Lam Sơn';
 const cmCleanName=ten=>(ten||'').trim().replace(/\s+/g,' ');
 const cmNameKey=ten=>cmCleanName(ten).normalize('NFC').toLocaleLowerCase('vi');
-const cmSameTopic=(a,b)=>a.lam===b.lam&&(b.lt?a.lt===b.lt:!a.lt&&cmNameKey(a.ten)===cmNameKey(b.ten)&&(!b.khoi||!a.khoi||String(a.khoi)===String(b.khoi)));
+const cmSameTopic=(a,b)=>a.lam===b.lam&&(b.lt?a.lt===b.lt:!a.lt&&cmNameKey(a.ten)===cmNameKey(b.ten)&&(!b.khoi||!a.khoi||String(a.khoi)===String(b.khoi))&&(a.mon||'')===(b.mon||''));
 const cmParts=b=>S.cmBai.filter(a=>cmSameTopic(a,b));
 const cmBaiOrder=(a,b)=>a.so-b.so||new Date(a.created)-new Date(b.created);
 const cmPhan=b=>cmParts(b).sort(cmBaiOrder).findIndex(a=>a.id===b.id)+1;
@@ -3317,7 +3317,7 @@ function cmBoard(ta){
     const n=(x.gopyList||[]).length;
     return `<button class="lnk cm-link" data-cmc="${b.id}|${l}">${l.toUpperCase()}</button><div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${cmPill(x)}${n?`<span class="chip">💬 ${n}</span>`:''}</div>`};
   return `<div class="cmb"><table><thead><tr><th style="width:84px">Bài</th><th>Chủ đề</th>${LOAI.map(l=>`<th style="width:22%">${l}${capOf(ta)===1&&l!=='Bài tập'?'<div style="font-weight:500;font-size:11px;color:var(--muted)">tùy chọn</div>':capOf(ta)===1?'<div style="font-weight:600;font-size:11px;color:var(--bad)">bắt buộc</div>':''}</th>`).join('')}</tr></thead><tbody>
-   ${B.map(b=>`<tr><td class="cmno">Bài ${b.so}</td><td class="cmten">${b.khoi?`<span class="chip" style="margin-bottom:3px">Lớp ${b.khoi}</span><br>`:''}${own?`<button class="lnk" data-cmren="${b.id}" title="Đổi bài">${esc(b.ten||'(chưa đặt tên)')}</button>`:esc(b.ten||'—')}${cmPhanN(b)>1?`<div><span class="chip">${cmPartLabel(b)}</span></div>`:''}${b.ch?`<div class="muted" style="font-size:11.5px;font-weight:500">${esc(b.ch)}</div>`:''}<div class="muted" style="font-size:11.5px;font-weight:400">Tạo ${fd(b.created)}${own||isAdmin()?` · <button class="lnk" data-cmdel="${b.id}" style="color:var(--bad);font-size:11.5px" title="Xóa bài thêm nhầm">🗑 Xóa bài</button>`:''}</div></td>${LOAI.map(l=>`<td class="cmcell">${cell(b,l)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa có bài nào${own?' – bấm “＋ Thêm bài” để bắt đầu.':'.'}</td></tr>`}
+   ${B.map(b=>`<tr><td class="cmno">Bài ${b.so}</td><td class="cmten">${b.khoi?`<span class="chip" style="margin-bottom:3px">Lớp ${b.khoi}${b.mon&&CM_MON[b.mon]?' · '+CM_MON[b.mon]:''}</span><br>`:''}${own?`<button class="lnk" data-cmren="${b.id}" title="Đổi bài">${esc(b.ten||'(chưa đặt tên)')}</button>`:esc(b.ten||'—')}${cmPhanN(b)>1?`<div><span class="chip">${cmPartLabel(b)}</span></div>`:''}${b.ch?`<div class="muted" style="font-size:11.5px;font-weight:500">${esc(b.ch)}</div>`:''}<div class="muted" style="font-size:11.5px;font-weight:400">Tạo ${fd(b.created)}${own||isAdmin()?` · <button class="lnk" data-cmdel="${b.id}" style="color:var(--bad);font-size:11.5px" title="Xóa bài thêm nhầm">🗑 Xóa bài</button>`:''}</div></td>${LOAI.map(l=>`<td class="cmcell">${cell(b,l)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">Chưa có bài nào${own?' – bấm “＋ Thêm bài” để bắt đầu.':'.'}</td></tr>`}
    </tbody></table>${own?'<div style="padding:10px"><button class="btn" id="cmAdd">＋ Thêm bài</button> <span class="muted" style="font-size:12.5px">Có thể thêm bài để soạn trước – phần nộp vượt chỉ tiêu tuần được tính bù cho tuần sau.</span></div>':''}</div>`;
 }
 function bindBoard(root,ta){
@@ -3330,6 +3330,7 @@ function bindBoard(root,ta){
 const CM_LT=D.cmLT||{},CM_REG=D.cmReg||{};S.cmVid={...(D.cmVid||{})};const CM_VID=S.cmVid;
 // Cấp 2 (lớp 6–9) chưa có lộ trình định sẵn: trợ giảng tự đặt tên bài
 const CM_C2=['6','7','8','9'];
+const CM_MON={VL:'Vật lý',HS:'Hóa sinh'}; // cấp 2: lớp Vật lý (VL) và lớp Hóa sinh (HS) – bắt buộc chọn môn
 const cmKhoiSort=L=>L.sort((a,b)=>(CM_C2.includes(a)-CM_C2.includes(b))||(+a-+b));
 const cmKhoiAll=()=>cmKhoiSort([...new Set([...Object.keys(CM_LT),...CM_C2])]);
 const cmKhoiOf=ta=>{const r=(CM_REG[ta]||[]).filter(k=>CM_LT[k]?.length||CM_C2.includes(k));return r.length?r:Object.keys(CM_LT)};
@@ -3354,25 +3355,26 @@ const vidBar=ta=>{const ks=ta?cmKhoiOf(ta).filter(k=>S.cmVid[k]):Object.keys(S.c
 function cmBaiModal(b,ta){
   const isNew=!b;ta=b?b.lam:ta;const B=S.cmBai.filter(x=>x.lam===ta);const reg=cmKhoiOf(ta);
   const all=cmKhoiAll();const base=cmKhoiSort([...new Set([...reg,...CM_C2])]);
-  const st={k:b?.khoi||reg[0]||base[0],sel:b?.lt||'',other:!!(b&&!b.lt),name:b&&!b.lt?(b.ten||''):'',ch:b&&!b.lt?(b.ch||''):'',showAll:false};
-  const partCount=(lt,ten,k)=>B.filter(x=>x!==b&&cmSameTopic(x,{lam:ta,lt,ten,khoi:k})).length;
+  const st={k:b?.khoi||reg[0]||base[0],sel:b?.lt||'',other:!!(b&&!b.lt),name:b&&!b.lt?(b.ten||''):'',ch:b&&!b.lt?(b.ch||''):'',mon:b&&!b.lt?(b.mon||''):'',showAll:false};
+  const partCount=(lt,ten,k,mon)=>B.filter(x=>x!==b&&cmSameTopic(x,{lam:ta,lt,ten,khoi:k,mon:mon||''})).length;
   const noLT=()=>!(CM_LT[st.k]||[]).length;
   const updateAdd=()=>{
-    const n=st.other?(cmNameKey(st.name)?partCount('',st.name,st.k):0):(st.sel?partCount(st.sel):0);
+    const n=st.other?(cmNameKey(st.name)?partCount('',st.name,st.k,noLT()?st.mon:''):0):(st.sel?partCount(st.sel):0);
     const chip=$('#cb_parts');if(chip){chip.hidden=!n;chip.textContent=n?'✓ Bạn đã có '+n+' phần bài này – sẽ thêm Phần '+(n+1):''}
     if(isNew)$('#ok').textContent=n?'Thêm phần '+(n+1):'Thêm bài';
   };
   const freeForm=k=>{
-    const mine=B.filter(x=>x!==b&&!x.lt&&x.khoi===k).sort(cmBaiOrder);
-    const others=S.cmBai.filter(x=>!x.lt&&x.khoi===k&&x.lam!==ta);
+    const sameM=x=>!st.mon||x.mon===st.mon;const mine=B.filter(x=>x!==b&&!x.lt&&x.khoi===k).sort(cmBaiOrder);
+    const others=S.cmBai.filter(x=>!x.lt&&x.khoi===k&&x.lam!==ta&&sameM(x));
     const uniq=L=>[...new Map(L.filter(Boolean).map(v=>[cmNameKey(v),cmCleanName(v)])).values()].sort((p,q)=>p.localeCompare(q,'vi'));
-    const chs=uniq(S.cmBai.filter(x=>!x.lt&&x.khoi===k).map(x=>x.ch));
+    const chs=uniq(S.cmBai.filter(x=>!x.lt&&x.khoi===k&&sameM(x)).map(x=>x.ch));
     const names=uniq(others.map(x=>x.ten));
     return `<div class="box" style="font-size:12.5px;line-height:1.5">📝 <b>Lớp ${k} chưa có lộ trình định sẵn</b> – bạn tự đặt tên bài, rồi nộp Lý thuyết · Bài tập · Video như bình thường. Tên bài trợ giảng khác đã thêm ở lớp ${k} hiện ra để gợi ý – nên chọn lại cho thống nhất.</div>
+      <div class="fld full"><span>Môn <b style="color:var(--bad)">*</b></span><div class="seg rad" role="radiogroup" id="cb_mon">${Object.entries(CM_MON).map(([v,t])=>`<label><input type="radio" name="cb_mon" value="${v}" ${st.mon===v?'checked':''}><span>${t} (${v})</span></label>`).join('')}</div></div>
       <label class="fld full"><span>Chương / chủ đề <span class="muted" style="font-weight:400">(không bắt buộc)</span></span><input class="f" id="cb_ch" list="cb_chl" placeholder="VD: Chương III – Lực" value="${esc(st.ch)}" maxlength="120" autocomplete="off"><datalist id="cb_chl">${chs.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
       <label class="fld full"><span>Tên bài <b style="color:var(--bad)">*</b></span><input class="f" id="cb_t" list="cb_tl" placeholder="VD: Bài 15. Moment lực" value="${esc(st.name)}" maxlength="160" autocomplete="off"><datalist id="cb_tl">${names.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
       <div><span id="cb_parts" class="chip" hidden></span></div>
-      ${mine.length?`<div class="muted" style="font-size:12.5px">Bài lớp ${k} bạn đã thêm (bấm để soạn tiếp phần sau):</div><div class="row" style="gap:6px;flex-wrap:wrap">${mine.map(x=>`<button type="button" class="chip" data-cbpick="${esc(x.id)}" style="cursor:pointer">Bài ${x.so} · ${esc(cmBaiName(x))}</button>`).join('')}</div>`:''}`};
+      ${mine.length?`<div class="muted" style="font-size:12.5px">Bài lớp ${k} bạn đã thêm (bấm để soạn tiếp phần sau):</div><div class="row" style="gap:6px;flex-wrap:wrap">${mine.map(x=>`<button type="button" class="chip" data-cbpick="${esc(x.id)}" style="cursor:pointer">Bài ${x.so} · ${x.mon?esc(x.mon)+' · ':''}${esc(cmBaiName(x))}</button>`).join('')}</div>`:''}`};
   const draw=()=>{const ks=st.showAll?all:base;if(!ks.includes(st.k))st.k=ks[0];const L=CM_LT[st.k]||[];
     if(!L.length)st.other=true;
     if(!st.other&&!L.some(x=>x.id===st.sel))st.sel=L.find(x=>!partCount(x.id))?.id||'';
@@ -3387,21 +3389,23 @@ function cmBaiModal(b,ta){
        <label class="cmopt ${st.other?'on':''}"><input type="radio" name="cb_r" value="__other" ${st.other?'checked':''}><span><b>Bài khác (tự nhập)</b></span>${st.other?'<span id="cb_parts" class="chip" hidden></span>':''}</label></div>
       <input class="f" id="cb_t" placeholder="Tên chủ đề bài khác…" value="${st.other?esc(st.name):''}" style="display:${st.other?'block':'none'}">`:freeForm(st.k)}`;
     $$('[data-kk]').forEach(x=>x.onclick=()=>{st.k=x.dataset.kk;st.sel='';st.other=false;st.name='';st.ch='';draw()});
+    $$('input[name=cb_mon]').forEach(r=>r.onchange=()=>{st.mon=r.value;draw();$('#cb_t').focus()});
     if($('#cb_all'))$('#cb_all').onchange=e=>{st.showAll=e.target.checked;draw()};
     $$('input[name=cb_r]').forEach(r=>r.onchange=()=>{if(r.value==='__other'){st.other=true}else{st.other=false;st.sel=r.value}draw();if(st.other)$('#cb_t').focus()});
     $('#cb_t').oninput=e=>{st.name=e.target.value;updateAdd()};
     if($('#cb_ch'))$('#cb_ch').oninput=e=>{st.ch=e.target.value};
-    $$('[data-cbpick]').forEach(x=>x.onclick=()=>{const q=S.cmBai.find(y=>y.id===x.dataset.cbpick);if(!q)return;st.name=q.ten;st.ch=q.ch||'';draw();$('#cb_t').focus()});
+    $$('[data-cbpick]').forEach(x=>x.onclick=()=>{const q=S.cmBai.find(y=>y.id===x.dataset.cbpick);if(!q)return;st.name=q.ten;st.ch=q.ch||'';st.mon=q.mon||st.mon;draw();$('#cb_t').focus()});
     updateAdd();
   };
-  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+(cmPhanN(b)>1?' · '+esc(cmBaiName(b)):'')+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Cấp 3: chọn bài theo lộ trình của khối · Cấp 2 (lớp 6–9): tự đặt tên bài · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
+  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+(cmPhanN(b)>1?' · '+esc(cmBaiName(b)):'')+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Cấp 3: chọn bài theo lộ trình của khối · Cấp 2 (lớp 6–9): chọn môn rồi tự đặt tên bài · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
    <div id="cb_body" style="display:flex;flex-direction:column;gap:10px"></div>
    <div class="row" style="justify-content:space-between">${!isNew?'<button class="btn danger" id="cb_del">🗑 Xóa bài</button>':'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${isNew?'Thêm bài':'Lưu'}</button></div></div>`);
   draw();$('#x').onclick=closeMd;
   $('#ok').onclick=()=>{let v;if(st.other){const t=cmCleanName(st.name);if(!t){toast('Nhập tên bài');$('#cb_t').focus();return}
+      if(noLT()&&!CM_MON[st.mon]){toast('Chọn môn: Vật lý (VL) hoặc Hóa sinh (HS)');return}
       if(noLT()&&t.replace(/[^\p{L}\p{N}]/gu,'').length<4){toast('Tên bài quá ngắn – ghi rõ tên bài, VD: Bài 15. Moment lực');$('#cb_t').focus();return}
-      v={khoi:st.k,lt:'',ch:noLT()?cmCleanName(st.ch):'',ten:t}}
-    else{const x=ltById(st.sel);if(!x){toast('Chọn một bài trong lộ trình');return}v={khoi:st.k,lt:x.id,ch:x.ch,ten:x.bai}}
+      v={khoi:st.k,lt:'',ch:noLT()?cmCleanName(st.ch):'',mon:noLT()?st.mon:'',ten:t}}
+    else{const x=ltById(st.sel);if(!x){toast('Chọn một bài trong lộ trình');return}v={khoi:st.k,lt:x.id,ch:x.ch,mon:'',ten:x.bai}}
     if(isNew){const added={id:nid('cb'),lam:ta,so:B.reduce((m,x)=>Math.max(m,x.so),0)+1,created:new Date(NOW),...v};S.cmBai.push(added);toast('Đã thêm '+cmBaiName(added))}else{Object.assign(b,v);toast('Đã đổi bài')}
     closeMd();rerender()};
   if($('#cb_del'))$('#cb_del').onclick=()=>{const n=LOAI.filter(l=>cmItem(b,l)).length;
@@ -3519,10 +3523,10 @@ function taBoardModal(ta){
 // Cấp 2: tổng hợp bài trợ giảng tự thêm theo khối → chương → tên bài (để sau này chốt thành lộ trình)
 function cmC2Card(){
   const L=S.cmBai.filter(b=>!b.lt&&CM_C2.includes(String(b.khoi)));
-  const ks=CM_C2.filter(k=>L.some(b=>String(b.khoi)===k));
-  const body=ks.map(k=>{const G=new Map();L.filter(b=>String(b.khoi)===k).forEach(b=>{const key=cmNameKey(b.ch)+'|'+cmNameKey(b.ten);if(!G.has(key))G.set(key,{ch:cmCleanName(b.ch),ten:cmCleanName(b.ten),ta:new Map()});const g=G.get(key);const done=LOAI.filter(l=>cmState(cmItem(b,l))==='Hoàn thành').length;const sub=LOAI.filter(l=>cmItem(b,l)).length;const t=g.ta.get(b.lam)||{sub:0,done:0};t.sub+=sub;t.done+=done;g.ta.set(b.lam,t)});
+  const ks=CM_C2.flatMap(k=>[...Object.keys(CM_MON),''].map(m=>[k,m])).filter(([k,m])=>L.some(b=>String(b.khoi)===k&&(b.mon||'')===m));
+  const body=ks.map(([k,m])=>{const G=new Map();L.filter(b=>String(b.khoi)===k&&(b.mon||'')===m).forEach(b=>{const key=cmNameKey(b.ch)+'|'+cmNameKey(b.ten);if(!G.has(key))G.set(key,{ch:cmCleanName(b.ch),ten:cmCleanName(b.ten),ta:new Map()});const g=G.get(key);const done=LOAI.filter(l=>cmState(cmItem(b,l))==='Hoàn thành').length;const sub=LOAI.filter(l=>cmItem(b,l)).length;const t=g.ta.get(b.lam)||{sub:0,done:0};t.sub+=sub;t.done+=done;g.ta.set(b.lam,t)});
     const rows=[...G.values()].sort((a,b)=>a.ch.localeCompare(b.ch,'vi')||a.ten.localeCompare(b.ten,'vi',{numeric:true}));
-    return `<tr><td colspan="3" style="background:var(--mist);font-weight:700">Lớp ${k} <span class="muted" style="font-weight:500">· ${rows.length} bài</span></td></tr>`+rows.map(g=>`<tr><td>${esc(g.ch||'—')}</td><td><b>${esc(g.ten)}</b></td><td>${[...g.ta].map(([n,t])=>`<button class="lnk" data-c2ta="${esc(n)}">${esc(short(n))}</button> <span class="muted" style="font-size:12px">(${t.sub} phần nộp${t.done?', '+t.done+' hoàn thành':''})</span>`).join(' · ')}</td></tr>`).join('')}).join('');
+    return `<tr><td colspan="3" style="background:var(--mist);font-weight:700">Lớp ${k} · ${m?CM_MON[m]+' ('+m+')':'Chưa chọn môn'} <span class="muted" style="font-weight:500">· ${rows.length} bài</span></td></tr>`+rows.map(g=>`<tr><td>${esc(g.ch||'—')}</td><td><b>${esc(g.ten)}</b></td><td>${[...g.ta].map(([n,t])=>`<button class="lnk" data-c2ta="${esc(n)}">${esc(short(n))}</button> <span class="muted" style="font-size:12px">(${t.sub} phần nộp${t.done?', '+t.done+' hoàn thành':''})</span>`).join(' · ')}</td></tr>`).join('')}).join('');
   return `<div class="card" style="margin-top:14px" id="c2Card"><h2>Bài cấp 2 trợ giảng tự thêm <span class="sub">lớp 6–9 chưa có lộ trình · gộp các bài trùng tên</span></h2>
    <div class="tw"><table><thead><tr><th style="width:26%">Chương / chủ đề</th><th>Tên bài</th><th style="width:38%">Trợ giảng soạn</th></tr></thead><tbody>${body||'<tr><td colspan="3" class="muted">Chưa có trợ giảng nào thêm bài cấp 2.</td></tr>'}</tbody></table></div></div>`;
 }
