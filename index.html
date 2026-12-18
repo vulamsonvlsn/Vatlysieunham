@@ -250,7 +250,7 @@ tr.kr[data-k="10"]>td:first-child{box-shadow:inset 4px 0 #3B6FD8}tr.kr[data-k="1
 .cmb td{border:1px solid var(--line);padding:10px 8px;vertical-align:middle}.cmb .cmno{background:#FFF59A;font-weight:700;text-align:center;white-space:nowrap}
 .cmb .cmten{background:#FCE6D2;font-weight:600;text-align:center}.cmb .cmcell{text-align:center;height:74px}.cm-link{color:#1F5FD1!important;text-decoration:underline;font-weight:600;letter-spacing:.3px}
 .cmlist{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}.cmch{font-size:12px;font-weight:700;color:var(--green);padding:8px 8px 4px;text-transform:uppercase;letter-spacing:.3px}
-.cmopt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13.5px}.cmopt:hover{background:var(--mist)}.cmopt.on{background:var(--green-soft)}.cmopt span:first-of-type{flex:1}.cmopt .chip[hidden]{display:none}
+.cmopt{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13.5px}.cmopt:hover{background:var(--mist)}.cmopt.on{background:var(--green-soft)}.cmopt span:first-of-type{flex:1}.cmopt .chip[hidden],#cb_parts[hidden]{display:none}
 .cmg{display:flex;flex-direction:column;gap:6px}.cmgi{background:var(--mist);border-radius:8px;padding:8px 10px;font-weight:400}
 .box{background:var(--mist);border:1px dashed var(--line);border-radius:8px;padding:10px;color:#3D4237;font-weight:400;white-space:pre-wrap}
 .hsr{display:grid;grid-template-columns:28px 1fr 110px 30px;gap:6px;align-items:center;margin-bottom:6px}
@@ -3303,7 +3303,7 @@ const cmPill=x=>{const s=cmState(x);return s?`<span class="pill s-${s==='Hoàn t
 const cmReviewTo=ta=>byName[ta]?.dandat||'Vũ Lam Sơn';
 const cmCleanName=ten=>(ten||'').trim().replace(/\s+/g,' ');
 const cmNameKey=ten=>cmCleanName(ten).normalize('NFC').toLocaleLowerCase('vi');
-const cmSameTopic=(a,b)=>a.lam===b.lam&&(b.lt?a.lt===b.lt:!a.lt&&cmNameKey(a.ten)===cmNameKey(b.ten));
+const cmSameTopic=(a,b)=>a.lam===b.lam&&(b.lt?a.lt===b.lt:!a.lt&&cmNameKey(a.ten)===cmNameKey(b.ten)&&(!b.khoi||!a.khoi||String(a.khoi)===String(b.khoi)));
 const cmParts=b=>S.cmBai.filter(a=>cmSameTopic(a,b));
 const cmBaiOrder=(a,b)=>a.so-b.so||new Date(a.created)-new Date(b.created);
 const cmPhan=b=>cmParts(b).sort(cmBaiOrder).findIndex(a=>a.id===b.id)+1;
@@ -3328,7 +3328,11 @@ function bindBoard(root,ta){
   const a=root.querySelector('#cmAdd');if(a)a.onclick=()=>cmBaiModal(null,ta);
 }
 const CM_LT=D.cmLT||{},CM_REG=D.cmReg||{};S.cmVid={...(D.cmVid||{})};const CM_VID=S.cmVid;
-const cmKhoiOf=ta=>{const r=(CM_REG[ta]||[]).filter(k=>CM_LT[k]?.length);return r.length?r:Object.keys(CM_LT)};
+// Cấp 2 (lớp 6–9) chưa có lộ trình định sẵn: trợ giảng tự đặt tên bài
+const CM_C2=['6','7','8','9'];
+const cmKhoiSort=L=>L.sort((a,b)=>(CM_C2.includes(a)-CM_C2.includes(b))||(+a-+b));
+const cmKhoiAll=()=>cmKhoiSort([...new Set([...Object.keys(CM_LT),...CM_C2])]);
+const cmKhoiOf=ta=>{const r=(CM_REG[ta]||[]).filter(k=>CM_LT[k]?.length||CM_C2.includes(k));return r.length?r:Object.keys(CM_LT)};
 const ltById=id=>{const k=String(id||'').split('-')[0];return (CM_LT[k]||[]).find(x=>x.id===id)};
 
 function vidModal(){
@@ -3349,34 +3353,54 @@ const vidBar=ta=>{const ks=ta?cmKhoiOf(ta).filter(k=>S.cmVid[k]):Object.keys(S.c
   return `<div class="row" style="gap:8px;font-size:13px;flex-wrap:wrap"><b>▶ Video mẫu:</b>${ks.map(k=>`<a href="${esc(S.cmVid[k])}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600">Lớp ${k}</a>`).join(' · ')||'<span class="muted">chưa có</span>'}${isAdmin()?' <button class="btn sm" id="vidEdit">✎ Sửa link video mẫu</button>':''}</div>`};
 function cmBaiModal(b,ta){
   const isNew=!b;ta=b?b.lam:ta;const B=S.cmBai.filter(x=>x.lam===ta);const reg=cmKhoiOf(ta);
-  const all=Object.keys(CM_LT);const st={k:b?.khoi||reg[0],sel:b?.lt||'',other:!!(b&&!b.lt),name:b&&!b.lt?(b.ten||''):'',showAll:false};
-  const partCount=(lt,ten)=>B.filter(x=>x!==b&&cmSameTopic(x,{lam:ta,lt,ten})).length;
+  const all=cmKhoiAll();const base=cmKhoiSort([...new Set([...reg,...CM_C2])]);
+  const st={k:b?.khoi||reg[0]||base[0],sel:b?.lt||'',other:!!(b&&!b.lt),name:b&&!b.lt?(b.ten||''):'',ch:b&&!b.lt?(b.ch||''):'',showAll:false};
+  const partCount=(lt,ten,k)=>B.filter(x=>x!==b&&cmSameTopic(x,{lam:ta,lt,ten,khoi:k})).length;
+  const noLT=()=>!(CM_LT[st.k]||[]).length;
   const updateAdd=()=>{
-    const n=st.other?(cmNameKey(st.name)?partCount('',st.name):0):(st.sel?partCount(st.sel):0);
-    if(st.other){const chip=$('#cb_parts');chip.hidden=!n;chip.textContent=n?'✓ Đã có '+n+' phần':''}
+    const n=st.other?(cmNameKey(st.name)?partCount('',st.name,st.k):0):(st.sel?partCount(st.sel):0);
+    const chip=$('#cb_parts');if(chip){chip.hidden=!n;chip.textContent=n?'✓ Bạn đã có '+n+' phần bài này – sẽ thêm Phần '+(n+1):''}
     if(isNew)$('#ok').textContent=n?'Thêm phần '+(n+1):'Thêm bài';
   };
-  const draw=()=>{const ks=st.showAll?all:reg;if(!ks.includes(st.k))st.k=ks[0];const L=CM_LT[st.k]||[];
+  const freeForm=k=>{
+    const mine=B.filter(x=>x!==b&&!x.lt&&x.khoi===k).sort(cmBaiOrder);
+    const others=S.cmBai.filter(x=>!x.lt&&x.khoi===k&&x.lam!==ta);
+    const uniq=L=>[...new Map(L.filter(Boolean).map(v=>[cmNameKey(v),cmCleanName(v)])).values()].sort((p,q)=>p.localeCompare(q,'vi'));
+    const chs=uniq(S.cmBai.filter(x=>!x.lt&&x.khoi===k).map(x=>x.ch));
+    const names=uniq(others.map(x=>x.ten));
+    return `<div class="box" style="font-size:12.5px;line-height:1.5">📝 <b>Lớp ${k} chưa có lộ trình định sẵn</b> – bạn tự đặt tên bài, rồi nộp Lý thuyết · Bài tập · Video như bình thường. Tên bài trợ giảng khác đã thêm ở lớp ${k} hiện ra để gợi ý – nên chọn lại cho thống nhất.</div>
+      <label class="fld full"><span>Chương / chủ đề <span class="muted" style="font-weight:400">(không bắt buộc)</span></span><input class="f" id="cb_ch" list="cb_chl" placeholder="VD: Chương III – Lực" value="${esc(st.ch)}" maxlength="120" autocomplete="off"><datalist id="cb_chl">${chs.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
+      <label class="fld full"><span>Tên bài <b style="color:var(--bad)">*</b></span><input class="f" id="cb_t" list="cb_tl" placeholder="VD: Bài 15. Moment lực" value="${esc(st.name)}" maxlength="160" autocomplete="off"><datalist id="cb_tl">${names.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
+      <div><span id="cb_parts" class="chip" hidden></span></div>
+      ${mine.length?`<div class="muted" style="font-size:12.5px">Bài lớp ${k} bạn đã thêm (bấm để soạn tiếp phần sau):</div><div class="row" style="gap:6px;flex-wrap:wrap">${mine.map(x=>`<button type="button" class="chip" data-cbpick="${esc(x.id)}" style="cursor:pointer">Bài ${x.so} · ${esc(cmBaiName(x))}</button>`).join('')}</div>`:''}`};
+  const draw=()=>{const ks=st.showAll?all:base;if(!ks.includes(st.k))st.k=ks[0];const L=CM_LT[st.k]||[];
+    if(!L.length)st.other=true;
     if(!st.other&&!L.some(x=>x.id===st.sel))st.sel=L.find(x=>!partCount(x.id))?.id||'';
     let ch=null;const list=L.map(x=>{const n=partCount(x.id);const head=x.ch!==ch?(ch=x.ch,`<div class="cmch">${esc(x.ch||'Mở đầu')}</div>`):'';
       return head+`<label class="cmopt ${st.sel===x.id&&!st.other?'on':''}"><input type="radio" name="cb_r" value="${x.id}" ${st.sel===x.id&&!st.other?'checked':''}><span><b>${esc(x.bai)}</b>${x.gc?`<span class="muted"> · ${esc(x.gc)}</span>`:''}</span>${n?`<span class="chip">✓ Đã có ${n} phần</span>`:''}</label>`}).join('');
-    $('#cb_body').innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="seg" role="group" aria-label="Chọn khối">${ks.map(k=>`<button type="button" class="${k===st.k?'on':''}" data-kk="${k}">Lớp ${k}</button>`).join('')}</div>
-      <div class="row" style="gap:10px">${CM_VID[st.k]?`<a href="${CM_VID[st.k]}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600;font-size:13px">▶ Video mẫu lớp ${st.k}</a>`:''}${reg.length<all.length?`<label class="row" style="gap:6px;font-size:12.5px"><input type="checkbox" id="cb_all" ${st.showAll?'checked':''}>Hiện cả khối chưa đăng ký</label>`:''}</div></div>
-      <div class="muted" style="font-size:12.5px">Đã đăng ký soạn: ${reg.map(k=>'Lớp '+k).join(', ')} · bài đã có trong bảng hiện dấu ✓.</div>
-      <div class="cmlist">${list||'<div class="muted">Khối này chưa có lộ trình.</div>'}
+    const seg=grp=>grp.length?`<div class="seg" role="group" aria-label="Chọn khối">${grp.map(k=>`<button type="button" class="${k===st.k?'on':''}" data-kk="${k}">Lớp ${k}</button>`).join('')}</div>`:'';
+    const c3=ks.filter(k=>!CM_C2.includes(k)),c2=ks.filter(k=>CM_C2.includes(k));
+    $('#cb_body').innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${c3.length?`<span class="muted" style="font-size:11.5px;font-weight:700">CẤP 3</span>${seg(c3)}`:''}${c2.length?`<span class="muted" style="font-size:11.5px;font-weight:700">CẤP 2</span>${seg(c2)}`:''}</div>
+      <div class="row" style="gap:10px">${CM_VID[st.k]?`<a href="${CM_VID[st.k]}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600;font-size:13px">▶ Video mẫu lớp ${st.k}</a>`:''}${base.length<all.length?`<label class="row" style="gap:6px;font-size:12.5px"><input type="checkbox" id="cb_all" ${st.showAll?'checked':''}>Hiện cả khối chưa đăng ký</label>`:''}</div></div>
+      ${L.length?`<div class="muted" style="font-size:12.5px">Đã đăng ký soạn: ${reg.map(k=>'Lớp '+k).join(', ')||'—'} · bài đã có trong bảng hiện dấu ✓.</div>
+      <div class="cmlist">${list}
        <label class="cmopt ${st.other?'on':''}"><input type="radio" name="cb_r" value="__other" ${st.other?'checked':''}><span><b>Bài khác (tự nhập)</b></span>${st.other?'<span id="cb_parts" class="chip" hidden></span>':''}</label></div>
-      <input class="f" id="cb_t" placeholder="Tên chủ đề bài khác…" value="${st.other?esc(st.name):''}" style="display:${st.other?'block':'none'}">`;
-    $$('[data-kk]').forEach(x=>x.onclick=()=>{st.k=x.dataset.kk;st.sel='';st.other=false;draw()});
+      <input class="f" id="cb_t" placeholder="Tên chủ đề bài khác…" value="${st.other?esc(st.name):''}" style="display:${st.other?'block':'none'}">`:freeForm(st.k)}`;
+    $$('[data-kk]').forEach(x=>x.onclick=()=>{st.k=x.dataset.kk;st.sel='';st.other=false;st.name='';st.ch='';draw()});
     if($('#cb_all'))$('#cb_all').onchange=e=>{st.showAll=e.target.checked;draw()};
     $$('input[name=cb_r]').forEach(r=>r.onchange=()=>{if(r.value==='__other'){st.other=true}else{st.other=false;st.sel=r.value}draw();if(st.other)$('#cb_t').focus()});
     $('#cb_t').oninput=e=>{st.name=e.target.value;updateAdd()};
+    if($('#cb_ch'))$('#cb_ch').oninput=e=>{st.ch=e.target.value};
+    $$('[data-cbpick]').forEach(x=>x.onclick=()=>{const q=S.cmBai.find(y=>y.id===x.dataset.cbpick);if(!q)return;st.name=q.ten;st.ch=q.ch||'';draw();$('#cb_t').focus()});
     updateAdd();
   };
-  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+(cmPhanN(b)>1?' · '+esc(cmBaiName(b)):'')+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Chọn bài theo lộ trình soạn chuyên môn của khối · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
+  openMd(`<h3>${isNew?'Thêm bài chuyên môn':'Bài '+b.so+(cmPhanN(b)>1?' · '+esc(cmBaiName(b)):'')+' – đổi bài'}</h3><div class="muted" style="font-size:12.5px;margin-top:-6px">Cấp 3: chọn bài theo lộ trình của khối · Cấp 2 (lớp 6–9): tự đặt tên bài · mỗi bài gồm Lý thuyết · Bài tập · Video.</div>
    <div id="cb_body" style="display:flex;flex-direction:column;gap:10px"></div>
    <div class="row" style="justify-content:space-between">${!isNew?'<button class="btn danger" id="cb_del">🗑 Xóa bài</button>':'<span></span>'}<div class="row"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${isNew?'Thêm bài':'Lưu'}</button></div></div>`);
   draw();$('#x').onclick=closeMd;
-  $('#ok').onclick=()=>{let v;if(st.other){const t=cmCleanName(st.name);if(!t){toast('Nhập tên chủ đề');return}v={khoi:st.k,lt:'',ch:'',ten:t}}
+  $('#ok').onclick=()=>{let v;if(st.other){const t=cmCleanName(st.name);if(!t){toast('Nhập tên bài');$('#cb_t').focus();return}
+      if(noLT()&&t.replace(/[^\p{L}\p{N}]/gu,'').length<4){toast('Tên bài quá ngắn – ghi rõ tên bài, VD: Bài 15. Moment lực');$('#cb_t').focus();return}
+      v={khoi:st.k,lt:'',ch:noLT()?cmCleanName(st.ch):'',ten:t}}
     else{const x=ltById(st.sel);if(!x){toast('Chọn một bài trong lộ trình');return}v={khoi:st.k,lt:x.id,ch:x.ch,ten:x.bai}}
     if(isNew){const added={id:nid('cb'),lam:ta,so:B.reduce((m,x)=>Math.max(m,x.so),0)+1,created:new Date(NOW),...v};S.cmBai.push(added);toast('Đã thêm '+cmBaiName(added))}else{Object.assign(b,v);toast('Đã đổi bài')}
     closeMd();rerender()};
@@ -3492,6 +3516,16 @@ function taBoardModal(ta){
   if($('#tbm'))bindBoard($('#tbm'),ta);$$('#md [data-it]').forEach(e=>e.onclick=()=>openItem(e.dataset.it));
   if($('#vidEdit'))$('#vidEdit').onclick=vidModal;
 }
+// Cấp 2: tổng hợp bài trợ giảng tự thêm theo khối → chương → tên bài (để sau này chốt thành lộ trình)
+function cmC2Card(){
+  const L=S.cmBai.filter(b=>!b.lt&&CM_C2.includes(String(b.khoi)));
+  const ks=CM_C2.filter(k=>L.some(b=>String(b.khoi)===k));
+  const body=ks.map(k=>{const G=new Map();L.filter(b=>String(b.khoi)===k).forEach(b=>{const key=cmNameKey(b.ch)+'|'+cmNameKey(b.ten);if(!G.has(key))G.set(key,{ch:cmCleanName(b.ch),ten:cmCleanName(b.ten),ta:new Map()});const g=G.get(key);const done=LOAI.filter(l=>cmState(cmItem(b,l))==='Hoàn thành').length;const sub=LOAI.filter(l=>cmItem(b,l)).length;const t=g.ta.get(b.lam)||{sub:0,done:0};t.sub+=sub;t.done+=done;g.ta.set(b.lam,t)});
+    const rows=[...G.values()].sort((a,b)=>a.ch.localeCompare(b.ch,'vi')||a.ten.localeCompare(b.ten,'vi',{numeric:true}));
+    return `<tr><td colspan="3" style="background:var(--mist);font-weight:700">Lớp ${k} <span class="muted" style="font-weight:500">· ${rows.length} bài</span></td></tr>`+rows.map(g=>`<tr><td>${esc(g.ch||'—')}</td><td><b>${esc(g.ten)}</b></td><td>${[...g.ta].map(([n,t])=>`<button class="lnk" data-c2ta="${esc(n)}">${esc(short(n))}</button> <span class="muted" style="font-size:12px">(${t.sub} phần nộp${t.done?', '+t.done+' hoàn thành':''})</span>`).join(' · ')}</td></tr>`).join('')}).join('');
+  return `<div class="card" style="margin-top:14px" id="c2Card"><h2>Bài cấp 2 trợ giảng tự thêm <span class="sub">lớp 6–9 chưa có lộ trình · gộp các bài trùng tên</span></h2>
+   <div class="tw"><table><thead><tr><th style="width:26%">Chương / chủ đề</th><th>Tên bài</th><th style="width:38%">Trợ giảng soạn</th></tr></thead><tbody>${body||'<tr><td colspan="3" class="muted">Chưa có trợ giảng nào thêm bài cấp 2.</td></tr>'}</tbody></table></div></div>`;
+}
 // trang Chỉ tiêu: bảng bài thay cho “Bài đã nộp của tôi”, người nhận xét chọn trợ giảng để xem
 const CMV={ta:''};
 const _ctView=VIEWS['chi-tieu'];
@@ -3510,6 +3544,7 @@ VIEWS['chi-tieu']=el=>{
     el.querySelectorAll('[data-cmw]').forEach(r=>r.onclick=()=>{const x=S.cm.find(q=>q.id===r.dataset.cmw);cmModal(x)});
   }
   if(isAdmin(me)){(el.querySelector('#myBoard')||el.querySelector('.card.tw')).insertAdjacentHTML('afterend',vidTable());bindVidTable()}
+  if(isAdmin(me)||cmManage('chuyenmon',me)){const c2=cmC2Card();if(c2)(el.querySelector('#vidCard')||el.querySelector('#myBoard')||el.querySelector('.card.tw')).insertAdjacentHTML('afterend',c2);$$('[data-c2ta]').forEach(b=>b.onclick=()=>taBoardModal(b.dataset.c2ta))}
   $$('#vidEdit').forEach(b=>b.onclick=vidModal);
   el.querySelectorAll('[data-cmta]').forEach(b=>b.onclick=()=>taBoardModal(b.dataset.cmta));
   if(isTA&&lv===1){$('#myBoard').insertAdjacentHTML('afterend',upCard(me,CT.month));
