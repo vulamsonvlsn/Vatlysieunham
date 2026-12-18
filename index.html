@@ -3648,6 +3648,9 @@ const heSo=c=>{if(!c)return null;const k=parseInt(c.khoi,10),c3=k>=10&&k<=12,on=
 // Học sinh chính thức = đã có mã số; chưa có mã (trống hoặc –) thì chưa tính sĩ số
 const hasMa=x=>{const m=String(x&&x.ma||'').trim();return !!m&&!/^[-–—]+$/.test(m)};
 const stCT=so=>(so&&so.st||[]).filter(hasMa);
+/* 18/12: dòng không mã nhưng vẫn phải hiện trong sổ – HS chuyển vào lớp từ Danh sách HS mới (id hm-…) */
+const soNoMaKeep=x=>!!x&&!hasMa(x)&&/^hm-/.test(String(x.id||''));
+{const st=document.createElement('style');st.textContent='.sot tr.so-noma td{background:#FFF7E6!important;opacity:.85}.sot tr.so-noma td.s1 .so-noma-b{color:#A32D2D;font-weight:700;font-size:12px;white-space:nowrap}.so-noma-warn{background:#FBE3E1;color:#A32D2D;border-radius:10px;padding:8px 12px;margin:6px 0 10px;font-size:13.5px;font-weight:600}';document.head.appendChild(st)}
 const ssThuc=so=>stCT(so).filter(x=>!x.att.length||x.att.some(a=>a!=='new')||x.att.every(a=>!a)).length;
 const hsBox=(c,so)=>{const n=ssThuc(so),h=heSo(c);return `<div class="hsb"><div><span>Học sinh thực</span><b>${n}</b></div><div><span>Theo hệ số${h!=null?' ×'+String(h).replace('.',','):''}</span><b>${h==null?'—':String(Math.round(n*h*1000)/1000).replace('.',',')}</b><i>${c.hinh==='Online'?'online':'offline'} · ${parseInt(c.khoi,10)>=10?'cấp 3':'cấp 2'}</i></div></div>`};
 const nxMode=k=>SOV.nxg[k]||SOV.nx;
@@ -8002,12 +8005,17 @@ if(VIEWS['so-web']&&!VIEWS['so-web']._nc2){const f=VIEWS['so-web'];VIEWS['so-web
 function soGon(el){
   el.querySelectorAll('.sot tr.hf').forEach(tr=>[...tr.children].slice(0,4).forEach(td=>{td.innerHTML=''}));
   el.querySelectorAll('.chip').forEach(ch=>{if(/^\s*Sĩ số/.test(ch.textContent))ch.remove()});
-  try{const so=S.so[SOV.cls];if(so&&typeof hasMa==='function'){const bad=new Set(so.st.filter(x=>!hasMa(x)).map(x=>x.id));el.querySelectorAll('.sot tbody tr[data-row]').forEach(tr=>{if(bad.has(tr.dataset.row))tr.remove()})}}catch(e){}
+  /* 18/12: HS chuyển vào lớp từ Danh sách HS mới (id hm-…) mà mất mã (vd. đồng bộ Sheet cũ ghi ô mã trống lên web 05/12)
+     không được ẩn nữa – hiện dòng mờ "chưa có mã" để quản lý bấm cấp mã. Dòng không mã khác (HS cũ đã nghỉ theo quy ước Sheet) vẫn ẩn. */
+  try{const so=S.so[SOV.cls];if(so&&typeof hasMa==='function'){const noMa=so.st.filter(x=>!hasMa(x)),keep=new Set(noMa.filter(soNoMaKeep).map(x=>x.id)),bad=new Set(noMa.filter(x=>!keep.has(x.id)).map(x=>x.id));
+    el.querySelectorAll('.sot tbody tr[data-row]').forEach(tr=>{const id=tr.dataset.row;if(bad.has(id)){tr.remove();return}
+      if(keep.has(id)){tr.classList.add('so-noma');tr.title='Học sinh đã chuyển vào lớp từ Danh sách HS mới nhưng chưa có mã HS – bấm "+ mã" để nhập mã';const b=tr.querySelector('td.s1 .lnk');if(b){b.textContent='+ mã';b.classList.add('so-noma-b')}}});
+    if(keep.size&&!el.querySelector('.so-noma-warn')){const t=el.querySelector('.sot');const box=t&&(t.closest('.sowrap,.tw,.tbl-wrap')||t);box&&box.insertAdjacentHTML('beforebegin',`<div class="so-noma-warn">⚠ ${keep.size} học sinh đã vào lớp nhưng chưa có mã HS (dòng tô vàng) – bấm “+ mã” để nhập mã, nếu học sinh đã nghỉ thì dùng “Xóa tên – chuyển vào DS nghỉ”.</div>`)}}}catch(e){console.error('sổ – dòng chưa mã',e)}
   const add=el.querySelector('#soAdd'),ed=el.querySelector('#soEd');const row=(add||ed)?.parentNode;add&&add.remove();ed&&ed.remove();
   el.querySelectorAll('.sot td.s1 .lnk,.sot td.s1').forEach(x=>{if(x.children.length)return;const t=x.textContent.trim();const n=t.replace(/^[^\d]+/,'');if(n&&n!==t){x.title=t;x.textContent=n}});
   el.querySelectorAll('.sot td.s2 .lnk2').forEach(b=>{b.title=b.textContent.trim()+' – bấm để xem hồ sơ'});
   const bar=el.querySelector('.sfbar');if(!bar)return;
-  try{const so=S.so[SOV.cls];const tot=stCT(so).length;bar.querySelectorAll('span,div').forEach(x=>{if(!x.children.length&&/^\d+\/\d+ học sinh$/.test(x.textContent.trim())){const vis=el.querySelectorAll('.sot tbody tr[data-row]').length;x.textContent=`${vis}/${tot} học sinh`}})}catch(e){}const q=bar.querySelector('#sfQ');
+  try{const so=S.so[SOV.cls];const tot=stCT(so).length+so.st.filter(soNoMaKeep).length;bar.querySelectorAll('span,div').forEach(x=>{if(!x.children.length&&/^\d+\/\d+ học sinh$/.test(x.textContent.trim())){const vis=el.querySelectorAll('.sot tbody tr[data-row]').length;x.textContent=`${vis}/${tot} học sinh`}})}catch(e){}const q=bar.querySelector('#sfQ');
   const n=bar.querySelectorAll('button.sfc.on').length;
   const host=row||bar.parentNode;const wrap=document.createElement('span');wrap.className='row';wrap.style.cssText='gap:6px;flex-wrap:nowrap';
   if(q){q.classList.add('sfq-in');wrap.appendChild(q)}
@@ -8103,7 +8111,7 @@ function hmSt(h){const so=h.vao&&S.so[h.vao.cls];const st=so&&so.st.find(x=>x.id
   if(!h.vao)return h.pt?{k:'chua',t:'Chưa vào lớp',c:'hm-i'}:{k:'cho',t:'Chờ nhận ca',c:'hm-w'};
   if(!st)return{k:'mat',t:'Không thấy trong sổ',c:'hm-b'};
   const vd=day0(h.vao.date);let first=null,diem=null;(st.att||[]).forEach((a,i)=>{const d=typeof missDate==='function'?missDate(so,i):null;if(!d||day0(d)<vd)return;if(!first)first=d;if(a&&String(a).trim()&&a!=='cu'&&!diem)diem=d});
-  if(diem){const t=iso(diem);if(h.vao.thuc!==t&&!isTSOnly()){h.vao.thuc=t;st.vao=VN(diem);try{schedP()}catch(e){}}return{k:'vao',t:'Đã vào lớp',c:'hm-ok',d:diem}}
+  if(diem){const t=iso(diem);if(h.vao.thuc!==t&&!isTSOnly()){h.vao.thuc=t;st.vao=VN(diem);try{schedP()}catch(e){}}return typeof hasMa==='function'&&!hasMa(st)?{k:'vao',t:'Đã vào lớp · ⚠ chưa có mã HS',c:'hm-b',d:diem}:{k:'vao',t:'Đã vào lớp',c:'hm-ok',d:diem}}
   if(h.vao.thuc&&!isTSOnly()){delete h.vao.thuc}
   if(first&&day0(first)<day0(NOW))return{k:'qua',t:`⚠ Quá buổi học ${fd(first)} – chưa điểm danh`,c:'hm-b',d:first};
   return{k:'doi',t:'Đã chuyển vào lớp – chờ điểm danh',c:'hm-i'}}
