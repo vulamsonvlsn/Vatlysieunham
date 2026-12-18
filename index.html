@@ -8678,8 +8678,13 @@ function qlOpen(){
 window.__qlBtn=qlBtn;
 document.addEventListener('click',e=>{if(e.target.closest('#qlvBtn'))qlOpen()});
 {const st=document.createElement('style');st.textContent='.qlv-btn{background:#FBE3E1;color:#A32D2D;border-color:#F3B9B4;font-weight:700}.qlv-btn .bdg{position:static;margin-left:4px;background:#A32D2D;color:#fff;border-radius:999px;padding:0 7px;font-size:12px}.qlv-list{max-height:60vh;overflow:auto;margin-top:8px}.qlv-cls{border:1px solid #E5E7E0;border-radius:12px;padding:8px 10px;margin-bottom:8px}.qlv-h{display:flex;gap:8px;align-items:center;margin-bottom:4px}.qlv-h .btn{margin-left:auto}.qlv-it{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-top:1px dashed #E5E7E0}.qlv-it .btn{flex:none}.qlv-chuaMa,.qlv-matDong{background:#FBE3E1;color:#A32D2D}.qlv-trung{background:#FFF1D6;color:#8A5A00}.qlv-xoaTen,.qlv-sheet{background:#E3EEFB;color:#245C99}';document.head.appendChild(st)}
-/* Hiện bảng việc 1 lần mỗi ngày khi mở web (phòng QL / quản trị, có việc trong lớp mình quản lý) */
-setTimeout(()=>{try{if(!(isQL()||qlAll()))return;const n=qlTasks().length;if(!n)return;const k='vlsn-qlv-'+ME()+'-'+iso(new Date());if(localStorage.getItem(k))return;localStorage.setItem(k,'1');if($('#ov')?.classList.contains('on'))return;qlOpen()}catch(e){console.error('việc QL',e)}},2500);
+/* Thầy chọn B (18/12): bảng chỉ tự hiện khi có VIỆC MỚI (chưa từng hiện cho người này trên máy này).
+   Việc cũ chưa xong chỉ còn ở nút đỏ "📋 Cần xử lý". Danh sách việc đã hiện lưu ở localStorage theo người. */
+function qlAutoPop(){try{if(!(isQL()||qlAll()))return;const T=qlTasks();if(!T.length)return;const k='vlsn-qlv-seen-'+ME();
+  let seen=[];try{seen=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){}const S0=new Set(seen);
+  if(!T.some(x=>!S0.has(x.id)))return;if($('#ov')?.classList.contains('on'))return;
+  const keep=new Set(T.map(x=>x.id));localStorage.setItem(k,JSON.stringify([...new Set([...seen.filter(id=>keep.has(id)),...keep])]));qlOpen()}catch(e){console.error('việc QL',e)}}
+setTimeout(qlAutoPop,2500);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(qlAutoPop,1500)});
 
 /* ---- trang danh sách học sinh mới ---- */
 /* chạy sau khi web chụp mốc dữ liệu lúc khởi động, để thay đổi được lưu lên máy chủ */
