@@ -3175,7 +3175,7 @@ function voGallery(box,ctx,heading,onImages){
     voRefresh(ctx.scope);
   }).catch(()=>toast('Không đọc được ảnh nháp trên thiết bị'));
 }
-function voWebGallery(c,so,student,i,can=()=>canEditSo(c)){
+function voWebGallery(c,so,student,i,can=()=>canVoSo(c)){
   const book=bookOf(c),row=so.st.indexOf(student);
   const key=row>=0?voKey(book,c,so,row,i):'';
   if(key)HBMAP[key]={st:student,i};
@@ -3186,22 +3186,89 @@ function voWebGallery(c,so,student,i,can=()=>canEditSo(c)){
   voGallery($('#hb_vo_gallery'),ctx,'✓ Trợ giảng đã chụp vở ghi');
   return ctx;
 }
-/* v58: hộp chụp vở học bù qua video mở thẳng từ ô "chưa bù" trong sổ (cho trợ giảng) */
-function voSoModal(c,st,i){
-  const so=S.so[c.ten];if(!so||!canVoSo(c))return;
-  const hb=st.hb[i];
-  if(hb&&hbCach(hb)&&hbCach(hb)!==HB_VID){toast('Buổi này đã chọn cách học bù khác – liên hệ quản lý');return}
-  let d=null;try{d=missDate(so,i)}catch(e){}
-  const same=d?sessions().filter(x=>x.type==='truc'&&clsById(x.cls)?.ten===c.ten&&+day0(x.date)===+day0(d)):[];
-  const vid=same.map(x=>String(x.vidBG||'').trim()).find(u=>/^https?:\/\//i.test(u))||'';
-  let bai='—';try{bai=baiName(missBai(c,so,i))}catch(e){}
-  openMd(`<h3>📷 Vở ghi học bù qua video · ${esc(fullHS(st))}</h3>
-   <div style="font-size:13px">Lớp <b>${esc(c.ten)}</b> · buổi ${i+1}${so.days[i]?' (ngày '+esc(buoiLab(so,i))+')':''} · ${st.att[i]==='p'?'vắng có phép':'vắng'}<br>Nội dung buổi nghỉ: <b>${esc(bai)}</b>${vid?` · <a href="${esc(vid)}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600">🎬 Mở video buổi học</a>`:''}</div>
-   <div id="hb_vo_gallery" style="margin-top:10px"></div>
-   <div class="muted" style="font-size:12.5px;margin-top:8px">Bấm <b>📷 Chụp</b> để chụp vở ghi học sinh chép từ video (hoặc <b>＋ Thêm ảnh</b> để chọn ảnh có sẵn). Ảnh tự tải lên và lưu ngay, ô trong sổ chuyển thành “✓ đã bù (video)”. Báo cáo trực lớp tự liệt kê học sinh đã nộp / chưa nộp vở.</div>
-   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn" id="x">Đóng</button></div>`);
-  voWebGallery(c,so,st,i,()=>canVoSo(c));
-  $('#x').onclick=()=>{closeMd();rerender()};
+/* v58: Vở học bù qua video ngay trong sổ theo dõi.
+   Bấm "📷 Vở học bù video" hoặc ô "chưa bù" → danh sách các ngày nghỉ (cả tháng trước), mỗi ngày có tên học sinh vắng;
+   bấm tên học sinh để chụp / xem ảnh vở. Chỉ trợ giảng trực lớp mới chụp được; người khác chỉ xem. */
+function voSoEntries(c,so){
+  const today=day0(NOW),month=so.mk||S.month,[y,m]=month.split('-').map(Number),b=bookOf(c),tab=voTab(so);
+  const slots=so.days.flatMap((d,i)=>{const day=dayNo(d),date=day?new Date(y,m-1,day):null;
+    return date&&voMonth(date)===month&&date<=today?[{i,date,ca:caNo(so,i)}]:[]});
+  const cur=so.st.flatMap((st,row)=>slots.flatMap(({i,date,ca})=>{
+    const v=st.att[i],hw=st.hb?.[i],k=hbCach(hw);
+    if(!['v','p'].includes(v))return [];
+    if(hw&&k&&k!==HB_VID)return [];                       // đã chọn học bù lớp khác / kèm
+    if(hw&&!k&&hw.kq==='bu')return [];                     // quản lý đã xác nhận bù cách khác
+    return [{st,row,i,date,ca,v,tab,slot:so.days[i],ten:fullHS(st),key:voKey(b,c,so,row,i)}];
+  }));
+  const archives=[so.prev,...(so.prev?.older||[])].filter(p=>p?.mk&&p.mk<month);
+  const old=archives.flatMap(p=>(p.chuaBu||[]).flatMap(h=>{
+    const row=so.st.findIndex(st=>(st.id&&(h.id===st.id||h.sid===st.id))||(st.ma&&h.ma===st.ma));
+    if(row<0)return [];                                     // học sinh không còn trong sổ
+    const st=so.st[row],[yy,mm]=p.mk.split('-').map(Number);
+    return (h.buoi||[]).flatMap(slot=>{
+      if(slot.xong&&!voLinks(slot.xong).length)return [];  // đã bù cách khác
+      const raw=String(slot.d||''),day=dayNo(raw),date=day?new Date(yy,mm-1,day):null;
+      return [{st,row,i:slot.i,date:date&&voMonth(date)===p.mk?date:null,ca:Math.max(0,(+raw.split('.')[1]||1)-1),v:slot.a,
+        ten:fullHS(st),key:'vo-prev:'+JSON.stringify([c.ten,p.mk,h.id||h.sid||h.ma,slot.i]),archive:{p,h,slot},
+        when:'Tháng '+p.mk.slice(5)+' · buổi '+(slot.i+1)}];
+    });
+  }));
+  return [...cur,...old];
+}
+function voSoModal(c,focus){
+  const so=S.so[c.ten];if(!so)return;
+  const can=()=>canVoSo(c);
+  let L=[];try{L=voSoEntries(c,so)}catch(e){console.warn('voSoEntries',e)}
+  const days=new Map();
+  L.forEach(x=>{const k=x.date?iso(x.date)+'|'+x.ca:x.key;if(!days.has(k))days.set(k,{date:x.date,ca:x.ca,when:x.when,archive:!!x.archive,L:[]});days.get(k).L.push(x)});
+  const D=[...days.values()].sort((a,b)=>(b.date||0)-(a.date||0)||b.ca-a.ca);
+  const sessOn=d=>d?Object.values(S.sess).flat().filter(x=>x&&x.type==='truc'&&clsById(x.cls)?.ten===c.ten&&+day0(x.date)===+day0(d)).sort((a,b)=>String(a.bd).localeCompare(String(b.bd))):[];
+  const info=g=>{const ss=sessOn(g.date),s0=ss[g.ca]||ss[0];const vid=ss.map(x=>String(x.vidBG||'').trim()).find(u=>/^https?:\/\//i.test(u))||'';
+    let bai='';try{const pc=S.months[voMonth(g.date)]?.find(x=>x.ten===c.ten)||c;const lt=ltOn(pc,g.date);bai=ltTxt(lt.length>1?[lt[g.ca]].filter(Boolean):lt)||s0?.noidung||''}catch(e){}
+    return {vid,bai}};
+  const isFocus=x=>focus&&x.st===focus.st&&x.i===focus.i&&!x.archive;
+  const has=x=>voLinks(x.archive?x.archive.slot.xong:x.st.hb?.[x.i]).length>0;
+  openMd(`<h3>📷 Vở ghi học bù qua video · ${esc(c.ten)}</h3>
+   <div class="muted" style="font-size:12.5px;margin-bottom:8px">${can()?'Chọn ngày nghỉ → bấm tên học sinh → <b>📷 Chụp</b>. Ảnh tự tải lên và lưu; có ảnh là tính <b>đã học bù</b>.':'Chỉ <b>trợ giảng trực lớp này</b> mới chụp được vở. Bạn đang ở chế độ xem.'} Ngày mới nhất ở trên, có cả buổi vắng tháng trước chưa bù.</div>
+   ${D.length?D.map((g,j)=>{const {vid,bai}=g.date?info(g):{vid:'',bai:''};const n=g.L.filter(has).length;
+     return `<details data-vo-day ${g.L.some(isFocus)||(!focus&&j===0)?'open':''} style="border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:8px">
+      <summary style="cursor:pointer;font-weight:600">${g.date?esc(thuFull(g.date)+', '+fd(g.date))+(sessOn(g.date).length>1?' · ca '+(g.ca+1):''):esc(g.when)}${g.archive?' <span class="chip">tháng trước</span>':''} · <span data-vo-count>${n}/${g.L.length}</span> đã nộp vở<div style="font-weight:400;font-size:12.5px;margin-top:2px">${g.L.map(x=>esc(x.ten)).join(', ')}</div></summary>
+      <div class="muted" style="font-size:12.5px;margin:4px 0">${[bai?'Bài: <b>'+esc(bai)+'</b>':'',vid?`<a href="${esc(vid)}" target="_blank" rel="noopener" style="color:var(--green);font-weight:600">🎬 Video buổi học</a>`:g.date?'chưa có link video buổi này':''].filter(Boolean).join(' · ')}</div>
+      ${g.L.map(x=>`<div class="vo-stu" style="border-top:1px solid var(--line);padding:6px 0">
+        <button type="button" class="btn sm" data-vo-pick style="min-height:40px;width:100%;justify-content:space-between;display:flex;gap:8px"><span><b>${esc(x.ten)}</b> <span class="muted">· ${x.v==='p'?'vắng có phép':'vắng'}</span></span><span data-vo-st>${has(x)?'<span class="vo-done">✓ đã nộp vở</span>':'<span style="color:var(--bad);font-weight:600">chưa nộp vở</span>'}</span></button>
+        <div data-vo-gal ${isFocus(x)?'':'hidden'} style="padding-top:6px"></div></div>`).join('')}
+     </details>`}).join(''):'<div class="vo-done">✓ Không có buổi vắng nào cần học bù qua video.</div>'}
+   <div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn" id="voX">Đóng</button></div>`);
+  $('#md').classList.add('wide');
+  const els=[...document.querySelectorAll('#md .vo-stu')],flat=D.flatMap(g=>g.L);
+  const open=(el,x)=>{
+    const gal=el.querySelector('[data-vo-gal]');gal.hidden=false;if(gal.dataset.ready)return;gal.dataset.ready='1';
+    let ctx;
+    if(x.archive){
+      const archiveSlot=()=>{const {p,h,slot}=x.archive,prev=S.so[c.ten]?.prev;
+        const month=[prev,...(prev?.older||[])].find(m=>m?.mk===p.mk);
+        const hs=month?.chuaBu?.find(v=>(h.id||h.sid)?(v.id||v.sid)===(h.id||h.sid):v.ma===h.ma);
+        return hs?.buoi.find(v=>v.i===slot.i&&v.d===slot.d&&v.a===slot.a)};
+      ctx=voContext(null,x.key,c,x.ten,x.when,()=>null,()=>{if(!can())return false;const sl=archiveSlot();return !!sl&&(!sl.xong||voLinks(sl.xong).length>0)});
+      ctx.record=()=>archiveSlot()?.xong||(typeof schedulePersist!=='function'&&S.hocbu[x.key]);
+      ctx.writeArchive=h=>{const sl=archiveSlot();if(!sl)return;if(h)sl.xong={...h,kq:'bu'};else delete sl.xong};
+    }else{
+      const ref=()=>{const cur=S.so[c.ten],st=cur?.st[x.row];
+        return cur&&voTab(cur)===x.tab&&cur.days[x.i]===x.slot&&(x.st.id?st?.id===x.st.id:st===x.st)&&['v','p'].includes(st.att[x.i])?{st,i:x.i}:null};
+      const linked=ref();if(linked)HBMAP[x.key]=linked;
+      ctx=voContext(bookOf(c),x.key,c,x.ten,x.date?thuFull(x.date)+', '+fd(x.date)+' · ca '+(x.ca+1):'',ref,()=>can()&&!!ref());
+    }
+    voGallery(gal,ctx,'✓ Đã nộp vở – tính đã học bù',ok=>{
+      x.ok=ok;
+      el.querySelector('[data-vo-st]').innerHTML=ok?'<span class="vo-done">✓ đã nộp vở</span>':'<span style="color:var(--bad);font-weight:600">chưa nộp vở</span>';
+      const day=el.closest('details'),list=flat.filter(y=>day.contains(els[flat.indexOf(y)]));
+      day.querySelector('[data-vo-count]').textContent=list.filter(y=>y.ok??has(y)).length+'/'+list.length;
+    });
+  };
+  els.forEach((el,k)=>{const x=flat[k];
+    el.querySelector('[data-vo-pick]').onclick=()=>{const gal=el.querySelector('[data-vo-gal]');if(gal.hidden||!gal.dataset.ready)open(el,x);else gal.hidden=true};
+    if(isFocus(x)){open(el,x);setTimeout(()=>el.scrollIntoView({block:'center'}),50)}});
+  $('#voX').onclick=()=>{closeMd();rerender()};
 }
 
 /* v58: báo cáo trực lớp không còn chụp vở – chỉ báo học sinh nào đã nộp / chưa nộp vở học bù qua video.
@@ -3676,7 +3743,11 @@ const canEditSo=c=>isUqFor(c.gv)||(isCmLead()?cmClass(c)&&cmManage(view()==='so-
 const canHocBuSo=c=>canEditSo(c)||canOfficeHocBuSo(c);
 const canOpenHocBuSo=c=>canHocBuSo(c)&&(canOfficeHocBuSo(c)||(isTop()||isQL()||isUqFor(c.gv)||isCmLead()||c.ql===ME()));
 /* v58: trợ giảng của lớp (hoặc người trực buổi của lớp) chụp vở học bù qua video ngay trong sổ */
-const canVoSo=c=>!!c&&(canOpenHocBuSo(c)||canEditSo(c)||(c.ta||[]).includes(ME())||sessions().some(s=>s.cls===c.id&&s.lam===ME()));
+const canVoSo=c=>{ // [thầy Sơn 18/12] chỉ trợ giảng trực lớp (có ca trực của lớp này) mới được chụp vở học bù
+  if(!c)return false;const me=ME();
+  const ids=new Set(Object.values(S.months).flat().filter(x=>x&&x.ten===c.ten).map(x=>x.id));
+  return Object.values(S.sess).flat().some(x=>x&&x.type==='truc'&&x.lam===me&&ids.has(x.cls));
+};
 const canStudents=()=>isQL()||isTop();
 const SO_TAB='T11_2026';const HBMAP={};
 function soToRows(so,b){
@@ -3968,7 +4039,7 @@ const st_=k=>st(k);const n1x=v=>String(v).replace('.',',');
 const hbTxt=hb=>{const c=hbCach(hb);if(c===HB_LOP&&hb.sess){return `học cùng lớp ${hb.lop} ngày ${hb.d||''}${hb.bai?' – '+baiName(hb.bai)+(hb.baiBu&&hb.baiBu!==hb.bai?' (lớp kia học '+baiName(hb.baiBu)+')':' ✓ khớp'):''}${hb.note?', '+hb.note:''}`}if(c===HB_KEM){const k=hbKemIt(hb);return 'kèm với trợ giảng'+(k?' – '+kemTitle(k)+' ('+(k.lam?short(k.lam):'')+')':'')}if(c===HB_VID)return 'xem video, có ảnh vở'+(hb.by?' ('+short(hb.by)+')':'');return [c?'học cùng lớp '+(hb.lop||'khác'):'',hb.d,hb.note].filter(Boolean).join(', ')||'đã học bù'};
 VIEWS['so-web']=el=>{
   const C=soCls();if(!C.length){el.innerHTML=head('Sổ theo dõi','Bạn không phụ trách lớp nào có sổ trên web.');return}
-  if(!C.some(c=>c.ten===SOV.cls))SOV.cls=C[0].ten;const c=C.find(x=>x.ten===SOV.cls),so=S.so[c.ten],ed=canEditSo(c),hbEd=canOpenHocBuSo(c),voEd=!hbEd&&canVoSo(c),stu=canStudents();const b=bookOf(c);
+  if(!C.some(c=>c.ten===SOV.cls))SOV.cls=C[0].ten;const c=C.find(x=>x.ten===SOV.cls),so=S.so[c.ten],ed=canEditSo(c),hbEd=canOpenHocBuSo(c),voEd=canVoSo(c),stu=canStudents();const b=bookOf(c);
   const CS=soCS(c);
   const nb=st=>st.att.filter((a,i)=>(a==='v'||a==='p')&&!hbDone(st.hb[i])).length;const NB=so.st.filter(nb);
   const grp=k=>C.filter(x=>x.khoi===k);
@@ -4044,7 +4115,7 @@ VIEWS['so-web']=el=>{
     ${chip('cs','Chưa đạt % CS')}${chip('muon','Đi muộn / nộp muộn')}
     ${fOn?`<span class="muted" style="font-weight:600">${SHOW.length}/${so.st.length} học sinh</span><button class="btn sm ghost" id="sfX">✕ Bỏ lọc</button>`:''}</div>`;
   el.innerHTML=head('Sổ theo dõi',``,`<select class="f" id="soC" aria-label="Chọn lớp">${['10','11'].map(k=>grp(k).length?`<optgroup label="Khối ${k}">${grp(k).map(x=>`<option ${x.ten===c.ten?'selected':''}>${esc(x.ten)}</option>`).join('')}</optgroup>`:'').join('')}</select><select class="f" disabled><option>Tháng 11/2026</option></select>`)+
-  `<div class="row" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><b style="font-size:15px">${esc(clsTitle(c))}</b><span class="chip" title="Chỉ tính học sinh đã có mã số">Sĩ số ${stCT(so).length}${so.st.length>stCT(so).length?` · ${so.st.length-stCT(so).length} chưa có mã`:''}</span><span class="chip">TA: ${esc(c.ta.map(short).join(', ')||'—')}</span><span class="pill ${tot.length&&dat/tot.length>=.7?'s-ok':'s-late'}">% chăm sóc ${tot.length?Math.round(dat/tot.length*100):0}% (${dat}/${tot.length})</span>${ed?'<span class="muted" style="font-size:12.5px">Bạn được sửa sổ này</span>':hbEd?'<span class="muted" style="font-size:12.5px">Bạn được cập nhật học bù</span>':'<span class="muted" style="font-size:12.5px">Chỉ xem</span>'}<span style="margin-left:auto"></span>${stu?`<button class="btn ${SOV.ed?'pri':''}" id="soEd">${SOV.ed?'✓ Xong sửa tên':'✎ Sửa tên, ngày vào lớp'}</button><button class="btn pri" id="soAdd">＋ Thêm học sinh</button>`:''}</div>
+  `<div class="row" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><b style="font-size:15px">${esc(clsTitle(c))}</b><button type="button" class="btn sm" id="soVo" title="Danh sách các buổi nghỉ – chọn học sinh để chụp vở học bù qua video">📷 Vở học bù video</button><span class="chip" title="Chỉ tính học sinh đã có mã số">Sĩ số ${stCT(so).length}${so.st.length>stCT(so).length?` · ${so.st.length-stCT(so).length} chưa có mã`:''}</span><span class="chip">TA: ${esc(c.ta.map(short).join(', ')||'—')}</span><span class="pill ${tot.length&&dat/tot.length>=.7?'s-ok':'s-late'}">% chăm sóc ${tot.length?Math.round(dat/tot.length*100):0}% (${dat}/${tot.length})</span>${ed?'<span class="muted" style="font-size:12.5px">Bạn được sửa sổ này</span>':hbEd?'<span class="muted" style="font-size:12.5px">Bạn được cập nhật học bù</span>':'<span class="muted" style="font-size:12.5px">Chỉ xem</span>'}<span style="margin-left:auto"></span>${stu?`<button class="btn ${SOV.ed?'pri':''}" id="soEd">${SOV.ed?'✓ Xong sửa tên':'✎ Sửa tên, ngày vào lớp'}</button><button class="btn pri" id="soAdd">＋ Thêm học sinh</button>`:''}</div>
   <div class="row" style="margin-bottom:10px;gap:8px"><span class="muted" style="font-size:12.5px">Nhận xét:</span><div class="seg" role="group">${[['icon','💬 Thu gọn'],['text','Hiện chữ trực tiếp']].map(([k,t])=>`<button class="${SOV.nx===k?'on':''}" data-snx="${k}">${t}</button>`).join('')}</div><span class="muted" style="font-size:12.5px">· Bấm tên học sinh để xem tình hình học tập và kèm.</span><span style="flex:1"></span>${NB.length?`<span class="muted" style="font-size:12.5px">⚠ ${NB.length} học sinh nghỉ chưa học bù (${NB.reduce((a,x)=>a+nb(x),0)} buổi)</span>`:'<span class="buok">✓ Không còn buổi nghỉ chưa học bù</span>'}<span class="so-head-alert" aria-live="polite">${headAlerts()}</span></div>${fbar}
   <div class="sow"><table class="sot"><thead>
    <tr class="h0"><th class="s1 hsx" colspan="4" style="text-align:left">${hsBox(c,so)}</th>${so.days.map((_,i)=>`<th class="n">${cnt(s=>['x','xm','new'].includes(s.att[i]))}</th>`).join('')}<th>${so.st.reduce((a,s)=>a+soStats(s).v,0)}</th><th>${so.st.reduce((a,s)=>a+soStats(s).m,0)}</th>${[0,1,2,3,4].map(i=>`<th class="n">${cnt(s=>s.bt[i].p!=='')}</th>`).join('')}<th></th><th></th>${[0,1,2,3].map(i=>`<th>${cnt(s=>s.k15[i].d!==''||s.k15[i].l!=='')}</th>`).join('')}<th>${cnt(s=>s.k50[0].d!==''||s.k50[0].l!=='')}</th><th></th></tr>
@@ -4063,7 +4134,7 @@ VIEWS['so-web']=el=>{
   $('#soC').onchange=e=>{SOV.cls=e.target.value;rerender()};
   if($('#soAdd'))$('#soAdd').onclick=()=>soStudentModal(c,null);
   $$('[data-mvundo]').forEach(b=>b.onclick=()=>moveUndo(c,+b.dataset.mvundo));
-  $$('[data-qundo]').forEach(b=>b.onclick=()=>quitUndo(c,+b.dataset.qundo));if($('#soQS'))$('#soQS').onclick=quitStats;
+  $$('[data-qundo]').forEach(b=>b.onclick=()=>quitUndo(c,+b.dataset.qundo));if($('#soQS'))$('#soQS').onclick=quitStats;if($('#soVo'))$('#soVo').onclick=()=>voSoModal(c);
   $$('[data-stu]').forEach(e=>e.onclick=()=>soStudentModal(c,so.st.find(x=>x.id===e.dataset.stu)));
   $$('[data-nx]').forEach(e=>e.onclick=()=>{const [id,k,i,f]=e.dataset.nx.split('|');soNxModal(c,so.st.find(x=>x.id===id),k,+i,f)});
   const keep=fn=>()=>{const w=$('.sow'),sc=w?.scrollLeft,sy=w?.scrollTop;fn();const w2=$('.sow');if(w2&&w){w2.scrollLeft=sc;w2.scrollTop=sy}};
@@ -4084,7 +4155,7 @@ VIEWS['so-web']=el=>{
     if(!student)return;
     ev.preventDefault();
     ev.stopPropagation();
-    if(canOpenHocBuSo(c))hbModal(c,student,+i);else voSoModal(c,student,+i);
+    if(canVoSo(c)&&(!student.hb[+i]||hbCach(student.hb[+i])===HB_VID))voSoModal(c,{st:student,i:+i});else if(canOpenHocBuSo(c))hbModal(c,student,+i);
   };
   if(table){table.addEventListener('click',openHocBu);
   table.addEventListener('keydown',ev=>{
