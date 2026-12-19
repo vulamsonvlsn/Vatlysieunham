@@ -8729,7 +8729,7 @@ const qlN=s=>String(s||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').tr
 const qlAll=(me=ME())=>isAdmin(me)||has(me,'Trưởng phòng quản lý');
 const qlLop=(me=ME())=>{const C=classes();if(qlAll(me))return C;return C.filter(c=>qlN(c.ql)===qlN(me))};
 const QL_LOAI={chuaMa:'Chưa có mã HS',matDong:'Không có trong sổ',trung:'Trùng tên trong sổ',xoaTen:'Xoá tên bị thêm lại',sheet:'Sửa trên Google Sheet',khac:'Việc khác'};
-function qlTasks(me=ME()){
+function qlTasksAll(me=ME(),withDone=false){
   const C=qlLop(me),names=new Set(C.map(c=>c.ten)),out=[];
   const inQuit=(so,n)=>[...(so.quit||[]),...(so.moved||[])].some(q=>q&&q.st&&qlN(fullHS(q.st))===n);
   C.forEach(c=>{const so=S.so[c.ten];if(!so||!Array.isArray(so.st))return;
@@ -8745,32 +8745,53 @@ function qlTasks(me=ME()){
     out.push({id:'matDong|'+v.cls+'|'+v.stId,loai:'matDong',cls:v.cls,ten:h.ten,t:'đã chuyển vào lớp (Danh sách HS mới) nhưng không có dòng trong sổ, cũng không có trong DS nghỉ',
       goi:'Nếu HS vẫn học: thêm lại vào sổ. Nếu đã nghỉ: ghi vào DS nghỉ.'})}));
   (S.qlViec.items||[]).forEach(it=>{if(!it||!names.has(it.cls))return;const so=S.so[it.cls];
-    if(it.loai==='xoaTen'&&so){const n=qlN(it.ten);if(!so.st.some(x=>qlN(fullHS(x))===n)||inQuit(so,n))return} // đã xử lý trên web → tự hết
+    if(it.loai==='xoaTen'&&so){const n=qlN(it.ten);if(!so.st.some(x=>qlN(fullHS(x))===n)||inQuit(so,n)){if(withDone)out.push(Object.assign({goi:''},it,{tuHet:1}));return}} // đã xử lý trên web → tự hết
     out.push(Object.assign({goi:''},it))});
   const done=S.qlViec.done||{};
-  return out.filter(x=>!done[x.id]);
+  if(!withDone)return out.filter(x=>!done[x.id]);
+  /* 19/12: kèm cả việc đã xử lý để lọc Chưa / Đã / Tất cả */
+  const seen=new Set(out.map(x=>x.id)),itm=new Map((S.qlViec.items||[]).filter(Boolean).map(it=>[it.id,it]));
+  out.forEach(x=>{if(done[x.id])x.xong=done[x.id];else if(x.tuHet)x.xong={tu:1}});
+  Object.entries(done).forEach(([id,d])=>{if(seen.has(id))return;const [loai,cls]=id.split('|');if(!names.has(cls))return;
+    const it=itm.get(id);out.push(Object.assign({goi:''},it||{id,loai,cls,ten:d.ten||'',t:''},{xong:d}))});
+  return out;
 }
-const qlDone=(me=ME())=>{const C=new Set(qlLop(me).map(c=>c.ten));return Object.entries(S.qlViec.done||{}).filter(([id])=>C.has(id.split('|')[1])).map(([id,d])=>Object.assign({id},d)).sort((a,b)=>String(b.at).localeCompare(String(a.at)))};
+function qlTasks(me=ME()){return qlTasksAll(me,false)}
+function qlDone(me=ME()){return qlTasksAll(me,true).filter(x=>x.xong)}
 function qlBtn(){if(!(isQL()||qlAll()))return '';const n=qlTasks().length;if(!n)return '';
   return `<button class="btn qlv-btn" id="qlvBtn" title="Việc phòng quản lý cần xử lý">📋 Cần xử lý <span class="bdg">${n}</span></button>`}
+let QLV_F='chua';
+const qlXongTxt=d=>d.tu?'tự hết – đã xoá tên / đưa vào DS nghỉ trên web':`${esc(d.by||'')}${d.at?' · '+esc(new Date(d.at).toLocaleString('vi-VN')):''}`;
 function qlOpen(){
-  const T=qlTasks(),by=new Map();T.forEach(x=>{if(!by.has(x.cls))by.set(x.cls,[]);by.get(x.cls).push(x)});
-  const D=qlAll()?qlDone():[];
-  openMd(`<h3>📋 Việc cần xử lý (${T.length})</h3>
-    <div class="muted" style="font-size:12.5px;margin-top:-6px">Các lớp bạn quản lý. Việc nào xong sẽ tự biến mất (hoặc bấm “Đã xử lý”) – người khác cũng không thấy lại.</div>
-    <div class="qlv-list">${[...by].map(([cls,L])=>`<div class="qlv-cls"><div class="qlv-h"><b>${esc(cls)}</b> <span class="muted">${L.length} việc</span><button class="btn sm" data-qlso="${esc(cls)}">Mở sổ</button></div>
-      ${L.map(x=>`<div class="qlv-it"><div><span class="chip qlv-${esc(x.loai)}">${esc(QL_LOAI[x.loai]||x.loai)}</span> <b>${esc(x.ten||'')}</b> ${esc(x.t||'')}${x.goi?`<div class="muted" style="font-size:12.5px">${esc(x.goi)}</div>`:''}</div>
-        <button class="btn sm" data-qldone="${esc(x.id)}">✓ Đã xử lý</button></div>`).join('')}</div>`).join('')||'<div class="muted" style="padding:12px 0">✓ Không còn việc nào cần xử lý.</div>'}</div>
-    ${D.length?`<details style="margin-top:10px"><summary>Đã xử lý (${D.length})</summary>${D.slice(0,200).map(d=>`<div class="qlv-it"><div class="muted" style="font-size:12.5px">${esc(d.id.split('|').slice(0,2).join(' · '))} – ${esc(d.ten||'')} · ${esc(d.by||'')} ${d.at?esc(new Date(d.at).toLocaleString('vi-VN')):''}</div><button class="btn sm ghost" data-qlopen="${esc(d.id)}">Mở lại</button></div>`).join('')}</details>`:''}
+  const A=qlTasksAll(ME(),true),P=A.filter(x=>!x.xong),D=A.filter(x=>x.xong),me=ME(),canOpen=d=>!d.tu&&(qlAll()||qlN(d.by)===qlN(me));
+  /* 19/12 thầy Sơn: việc chưa xử lý lên đầu. "Tất cả" = mọi việc chưa xử lý (theo lớp) trước, rồi mới tới phần đã xử lý (mới nhất trước) */
+  const key=x=>x.xong?(x.xong.at||''):'';
+  const grp=L0=>{const by=new Map();L0.forEach(x=>{if(!by.has(x.cls))by.set(x.cls,[]);by.get(x.cls).push(x)});
+    by.forEach(L=>L.sort((a,b)=>String(key(b)).localeCompare(String(key(a)))));return [...by]};
+  const tab=(f,lb,n)=>`<button type="button" class="qlv-tab${QLV_F===f?' on':''}" data-qlf="${f}">${lb} <span>${n}</span></button>`;
+  const empty=QLV_F==='da'?'Chưa có việc nào được đánh dấu đã xử lý.':'✓ Không còn việc nào cần xử lý.';
+  openMd(`<h3>📋 Việc cần xử lý (${P.length})</h3>
+    <div class="muted" style="font-size:12.5px;margin-top:-6px">Các lớp bạn quản lý. Việc chưa xử lý luôn ở trên cùng. Việc nào xong sẽ tự chuyển sang “Đã xử lý” (hoặc bấm “Đã xử lý”) – người khác cũng không phải làm lại.</div>
+    <div class="qlv-tabs">${tab('chua','⏳ Chưa xử lý',P.length)}${tab('da','✓ Đã xử lý',D.length)}${tab('all','Tất cả',A.length)}</div>
+    <div class="qlv-list">${(()=>{const box=G=>G.map(([cls,L])=>{const np=L.filter(x=>!x.xong).length,nd=L.length-np;return `<div class="qlv-cls${np?'':' qlv-cls-xong'}"><div class="qlv-h"><b>${esc(cls)}</b> <span class="muted">${np?np+' chưa xử lý':''}${nd?nd+' đã xử lý':''}</span><button class="btn sm" data-qlso="${esc(cls)}">Mở sổ</button></div>
+      ${L.map(x=>x.xong?`<div class="qlv-it qlv-xong"><div><span class="chip qlv-ok">✓ Đã xử lý</span> <span class="chip qlv-${esc(x.loai)}">${esc(QL_LOAI[x.loai]||x.loai)}</span> <b>${esc(x.ten||'')}</b> ${esc(x.t||'')}<div class="muted" style="font-size:12.5px">${qlXongTxt(x.xong)}</div></div>
+        ${canOpen(x.xong)?`<button class="btn sm ghost" data-qlopen="${esc(x.id)}">Mở lại</button>`:''}</div>`
+      :`<div class="qlv-it"><div><span class="chip qlv-${esc(x.loai)}">${esc(QL_LOAI[x.loai]||x.loai)}</span> <b>${esc(x.ten||'')}</b> ${esc(x.t||'')}${x.goi?`<div class="muted" style="font-size:12.5px">${esc(x.goi)}</div>`:''}</div>
+        <button class="btn sm" data-qldone="${esc(x.id)}">✓ Đã xử lý</button></div>`).join('')}</div>`}).join('');
+      const none=t=>`<div class="muted" style="padding:12px 0">${t}</div>`;
+      if(QLV_F==='chua')return box(grp(P))||none(empty);
+      if(QLV_F==='da')return box(grp(D))||none(empty);
+      return (box(grp(P))||none('✓ Không còn việc nào cần xử lý.'))+(D.length?`<div class="qlv-sep">✓ Đã xử lý (${D.length})</div>`+box(grp(D)):'')})()}</div>
 `);
+  $$('[data-qlf]').forEach(b=>b.onclick=()=>{QLV_F=b.dataset.qlf;qlOpen()});
   $$('[data-qlso]').forEach(b=>b.onclick=()=>{SOV.cls=b.dataset.qlso;SOV.open=true;closeMd();location.hash='so-web';render()});
-  $$('[data-qldone]').forEach(b=>b.onclick=()=>{const x=T.find(t=>t.id===b.dataset.qldone);S.qlViec.done=S.qlViec.done||{};
+  $$('[data-qldone]').forEach(b=>b.onclick=()=>{const x=P.find(t=>t.id===b.dataset.qldone);S.qlViec.done=S.qlViec.done||{};
     S.qlViec.done[b.dataset.qldone]={by:ME(),at:new Date().toISOString(),ten:x?.ten||''};schedP();toast('Đã đánh dấu xử lý – người khác sẽ không thấy việc này nữa');try{rerender()}catch(e){}qlOpen()});
   $$('[data-qlopen]').forEach(b=>b.onclick=()=>{if(S.qlViec.done)delete S.qlViec.done[b.dataset.qlopen];schedP();try{rerender()}catch(e){}qlOpen()});
 }
 window.__qlBtn=qlBtn;
 document.addEventListener('click',e=>{if(e.target.closest('#qlvBtn'))qlOpen()});
-{const st=document.createElement('style');st.textContent='.qlv-btn{background:#FBE3E1;color:#A32D2D;border-color:#F3B9B4;font-weight:700}.qlv-btn .bdg{position:static;margin-left:4px;background:#A32D2D;color:#fff;border-radius:999px;padding:0 7px;font-size:12px}.qlv-list{max-height:60vh;overflow:auto;margin-top:8px}.qlv-cls{border:1px solid #E5E7E0;border-radius:12px;padding:8px 10px;margin-bottom:8px}.qlv-h{display:flex;gap:8px;align-items:center;margin-bottom:4px}.qlv-h .btn{margin-left:auto}.qlv-it{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-top:1px dashed #E5E7E0}.qlv-it .btn{flex:none}.qlv-chuaMa,.qlv-matDong{background:#FBE3E1;color:#A32D2D}.qlv-trung{background:#FFF1D6;color:#8A5A00}.qlv-xoaTen,.qlv-sheet{background:#E3EEFB;color:#245C99}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='.qlv-btn{background:#FBE3E1;color:#A32D2D;border-color:#F3B9B4;font-weight:700}.qlv-btn .bdg{position:static;margin-left:4px;background:#A32D2D;color:#fff;border-radius:999px;padding:0 7px;font-size:12px}.qlv-list{max-height:60vh;overflow:auto;margin-top:8px}.qlv-cls{border:1px solid #E5E7E0;border-radius:12px;padding:8px 10px;margin-bottom:8px}.qlv-h{display:flex;gap:8px;align-items:center;margin-bottom:4px}.qlv-h .btn{margin-left:auto}.qlv-it{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-top:1px dashed #E5E7E0}.qlv-it .btn{flex:none}.qlv-chuaMa,.qlv-matDong{background:#FBE3E1;color:#A32D2D}.qlv-trung{background:#FFF1D6;color:#8A5A00}.qlv-xoaTen,.qlv-sheet{background:#E3EEFB;color:#245C99}.qlv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.qlv-tab{border:1px solid #D9DCD3;background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13.5px;cursor:pointer}.qlv-tab span{font-weight:700}.qlv-tab.on{background:#1F2A22;color:#fff;border-color:#1F2A22}.qlv-xong{opacity:.6}.qlv-sep{margin:14px 0 8px;padding-top:10px;border-top:2px solid #E5E7E0;font-weight:700;color:#1E6B34}.qlv-ok{background:#E3F4E6;color:#1E6B34}';document.head.appendChild(st)}
 /* Thầy chọn B (18/12): bảng chỉ tự hiện khi có VIỆC MỚI (chưa từng hiện cho người này trên máy này).
    Việc cũ chưa xong chỉ còn ở nút đỏ "📋 Cần xử lý". Danh sách việc đã hiện lưu ở localStorage theo người. */
 function qlAutoPop(){try{if(!(isQL()||qlAll()))return;const T=qlTasks();if(!T.length)return;const k='vlsn-qlv-seen-'+ME();
