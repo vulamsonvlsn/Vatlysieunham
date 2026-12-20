@@ -3706,13 +3706,18 @@ function giveFromSlot(who,d,bd,kt){
   $('#gk1').onclick=()=>go('kemhs');$('#gk2').onclick=()=>go('kemnhom');
 }
 const shortT=it=>{const t=TYPE_NAME[it.type]||'';if(it.type==='truc')return `Trực ${clsById(it.cls)?.ten||''}`;if(it.type==='giasu')return 'Gia sư';return t+(it.type==='kemhs'?' · '+(it.hs||[]).filter(h=>h.ten).map(h=>h.ten.split(' ').pop()).join(', '):'')};
+/* (20/12) nội dung dạy hiện ngay trong ô lịch – để QL thấy trợ giảng kèm phần nào, gộp HS cùng nội dung; ô "Lọc nội dung" làm nổi các ô trùng nội dung */
+const lvNdOf=it=>String(it.noidung||it.nd||'').trim();
+const lvNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
+function lvNd(it){const t=lvNdOf(it);const q=LV.nd&&lvNorm(LV.nd).trim();const hit=q&&t&&lvNorm(t).includes(q);
+  return t?`<span class="lvnd${hit?' hit':''}" title="${esc(t)}">📖 ${esc(t)}</span>`:''}
 function cellH(n,d,b){
   const [,B0,B1]=b;const S1=slotsOn(n,d).filter(s=>ovl(s.bd,s.kt,B0,B1));const T=timedTasks(n,d).filter(it=>ovl(it.bd,it.kt,B0,B1)&&(!isCmLead()||canSee(it)));const mgr=isMgr()||(cmManage('lich-lam-viec')&&cmManage('kem'));
   let h='';
   S1.forEach(s=>{const busy=T.filter(it=>ovl(it.bd,it.kt,s.bd,s.kt));
-    if(busy.length)busy.forEach(it=>{h+=`<button class="fs busy${it._gv?' day':''}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${esc(it._lb||titleOf(it))}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span></button>`});
+    if(busy.length)busy.forEach(it=>{h+=`<button class="fs busy${it._gv?' day':''}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${esc(it._lb||titleOf(it))}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
     else h+=`<div class="fs free"><span class="t" ${canEditSlot(s)?`data-fe="${s.id}" role="button" title="Sửa khung rảnh"`:''}>${hm(s.bd)}–${hm(s.kt)}</span>${mgr?`<button class="fadd" data-give="${esc(n)}|${iso(d)}|${s.bd}|${s.kt}" title="Giao việc trong khung này">＋</button>`:''}</div>`});
-  T.filter(it=>!S1.some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).forEach(it=>{h+=`<button class="fs busy ${it._gv?'day':'out'}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${it._gv?esc(it._lb):'Việc ngoài giờ đăng ký rảnh'}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span></button>`});
+  T.filter(it=>!S1.some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).forEach(it=>{h+=`<button class="fs busy ${it._gv?'day':'out'}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${it._gv?esc(it._lb):'Việc ngoài giờ đăng ký rảnh'}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
   return h;
 }
 VIEWS['lich-lam-viec']=el=>{
@@ -3727,8 +3732,8 @@ VIEWS['lich-lam-viec']=el=>{
     <div class="muted" style="font-size:12px;margin-top:6px">↻ lặp lại hằng tuần · 🔒 khung đã có việc được giao, không sửa/xóa được (cần quản trị cấp cao) ${has(me,'Giáo viên')?'· <span class="fs busy day" style="display:inline;padding:1px 6px">Đứng lớp</span> tự lấy theo lịch lớp bạn dạy.':''}</div></div>`:'';
   el.innerHTML=head('Lịch làm việc',mgr?'Lịch rảnh của toàn bộ trợ giảng và giáo viên theo tuần. Ô trắng có giờ: rảnh – bấm ＋ để giao việc. Ô đỏ: đã có việc. Ô xanh lá: trực lớp. Ô trắng trống: chưa điền lịch.':'Điền lịch rảnh của bạn theo giờ trong ngày. Quản lý chỉ giao việc trong giờ bạn đã đăng ký rảnh.',nav)+(mine?`<div class="seg big" role="group" style="margin-bottom:12px">${[['me','Lịch rảnh của tôi'],['all','Lịch rảnh mọi người']].map(([k,t])=>`<button class="${LV.v===k?'on':''}" data-lv="${k}">${t}</button>`).join('')}</div>`:'')+(mine&&LV.v==='me'?my:'')+
    `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>${lvCaBar()}
-     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên…" value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
-    <div class="lvw"><table class="lvt"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
+     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên…" value="${esc(LV.q)}" style="width:150px"><input class="f" id="lvndq" placeholder="Lọc nội dung dạy…" value="${esc(LV.nd||'')}" style="width:170px" title="Gõ nội dung (vd: sóng dừng) để làm nổi các ô kèm cùng nội dung">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
+    <div class="lvw"><table class="lvt${LV.nd&&LV.nd.trim()?' ndf':''}"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
     ${lvRows(days,P)}
     </tbody></table></div></div>
    <div class="legend" style="margin-top:8px"><span><i style="background:#CBEFC0"></i>Rảnh</span><span><i style="background:#FFD9A8"></i>Đã có việc</span><span><i style="background:#FFD9A8;border:1px dashed var(--bad)"></i>Việc ngoài giờ đăng ký rảnh</span></div></div>`;
@@ -3736,6 +3741,7 @@ VIEWS['lich-lam-viec']=el=>{
   $$('[data-lvca]').forEach(b=>b.onclick=()=>{try{localStorage.setItem('vlsn-lv-ca',b.dataset.lvca)}catch(e){}rerender()});
   $$('[data-lf]').forEach(b=>b.onclick=()=>{LV.f=b.dataset.lf;rerender()});$$('[data-lv]').forEach(b=>b.onclick=()=>{LV.v=b.dataset.lv;rerender()});
   $$('[data-fadd]').forEach(b=>b.onclick=()=>{const [ds,bn]=b.dataset.fadd.split('|');const d=new Date(ds+'T00:00');const [bd,kt]=FR_DEF[bn];freeModal(null,me,{d,thu:thuOf(d),bd,kt,lap:true})});
+  $('#lvndq').oninput=e=>{LV.nd=e.target.value;clearTimeout(LV.t);LV.t=setTimeout(()=>{rerender();const i=$('#lvndq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)};
   $('#lvq').oninput=e=>{LV.q=e.target.value;clearTimeout(LV.t);LV.t=setTimeout(()=>{rerender();const i=$('#lvq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)};
   if($('#frAdd'))$('#frAdd').onclick=()=>freeModal(null,me);if($('#frAdd2'))$('#frAdd2').onclick=()=>freeModal(null,P[0]);
   $$('[data-fe]').forEach(e=>e.onclick=()=>{const s=S.free.find(x=>x.id===e.dataset.fe);if(s&&canEditSlot(s))freeModal(s)});
@@ -15403,6 +15409,9 @@ function soAttendanceDate(so,i){
     .lvt .fs[data-fr-mode="Offline"] small,.lvt .fs.busy[data-fr-mode="Offline"]::after{background:#E5E7EB;color:#374151}
     .lvt .fs.busy[data-fr-mode]::after{content:attr(data-fr-mode);display:inline-block;font-size:10.5px;font-weight:700;padding:0 5px;border-radius:999px}
     div:has(>.lvw)+.legend{display:none}
+    .lvt .fs .lvnd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;width:100%;margin-top:2px;padding:2px 5px;border-radius:5px;background:#ffffffb3;color:#1f2937;font-size:11px;font-weight:600;line-height:1.3;text-align:left;white-space:normal}
+    .lvt .fs .lvnd.hit{background:#FDE047;outline:2px solid #CA8A04}
+    .lvt.ndf .fs.busy:not(:has(.lvnd.hit)){opacity:.35}
     .lvt .fs .fadd{opacity:0;margin-left:4px}.lvt td:hover .fadd,.lvt .fadd:focus-visible{opacity:1}
     @media(hover:none){.lvt .fs .fadd{opacity:.85}}
     .lvme tr.lvr-s td{background:var(--ca-s)}.lvme tr.lvr-s th.lvb{background:var(--ca-s2);color:var(--ca-s3)}
