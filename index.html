@@ -15455,7 +15455,9 @@ function soAttendanceDate(so,i){
     .lvt.gon .fs small,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:9px;padding:0 3px;letter-spacing:.02em}
     .lvt.gon .fs.busy[data-fr-mode="Online"]::after{content:'ON'}.lvt.gon .fs.busy[data-fr-mode="Offline"]::after{content:'OFF'}
     .lvt.gon .fs small{font-size:0!important}.lvt.gon .fs[data-fr-mode="Online"] small::after{content:'ON';font-size:9px}.lvt.gon .fs[data-fr-mode="Offline"] small::after{content:'OFF';font-size:9px}
-    .lvt.gon .fs .fadd{margin-left:1px;font-size:11px;padding:0 3px}
+    .lvt.gon td{position:relative}
+    .lvt.gon .fs .fadd{position:absolute;right:1px;top:50%;transform:translateY(-50%);margin:0;width:16px;height:16px;line-height:16px;font-size:12px;padding:0;border-radius:4px;z-index:2;box-shadow:0 0 0 2px #fff}
+    @media(hover:none){.lvt.gon td:has(.fadd){padding-right:18px;min-width:106px;width:106px;max-width:106px}}
     .lvt.gon tr.eod td,.lvt.gon tr.eod th{border-bottom-width:2.5px}
     .lvt.gon .fs{font-size:9.5px}.lvt.gon .fs.busy>span:not(.lvnd),.lvt.gon .fs .lvnd{font-size:9.5px}.lvt.gon .fs.free .t,.lvt.gon .fs.free>*:not(small):not(.fadd){font-size:9.5px!important}
     .lvt.gon .fs small::after,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:8px!important;padding:0 2px}
