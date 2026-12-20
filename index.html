@@ -2297,6 +2297,7 @@ function memberModal(name){
    <label>Trạng thái<select class="f" id="u_tt">${opts(['Đang hoạt động','Ngưng hoạt động'],s.tt||'Đang hoạt động')}</select></label>
    <label id="u_lvW" class="full">Cấp độ trợ giảng<select class="f" id="u_lv"><option value="">Chưa phân cấp</option>${[1,2,3].map(v=>`<option value="${v}" ${+s.cap===v?'selected':''}>${LV_NAME[v]}</option>`).join('')}</select></label>
    <label id="u_kkW" class="full">Khối kèm được <span class="muted" style="font-weight:400">(hiện dưới tên trong Lịch làm việc)</span><input class="f" id="u_kk" value="${esc(s.khoiKem||'')}" placeholder="VD: K10 - K11"></label>
+   <div id="u_gsW" class="fld full">Khối được gia sư <span class="muted" style="font-weight:400">(tích khối được nhận gia sư – hiện chữ đỏ; khối không tích chỉ được kèm học sinh – chữ đen)</span><div class="row" id="u_gs" style="gap:12px;flex-wrap:wrap"></div></div>
    <div id="u_jbW" class="fld full">Công việc được thực hiện <span style="font-weight:400" class="muted">– mặc định theo cấp độ; tích thêm / bỏ bớt. Gia sư chỉ cho cấp 2–3 đã đạt yêu cầu.</span><div class="row" id="u_jb" style="gap:6px;flex-wrap:wrap"></div></div>
    <label id="u_ddW" class="full">Người dẫn dắt (cho trợ giảng)<select class="f" id="u_dd"><option value="">—</option>${opts(cm?GVs.filter(cmPerson):GVs,s.dandat)}</select></label>
    <details ${cm?'hidden':''} class="full" ${Object.keys(up).length?'open':''}><summary style="cursor:pointer;font-weight:700">Quyền xem riêng cho người này <span class="muted" style="font-weight:400">(mặc định theo chức vụ – chỉ xem, không sửa)</span></summary>
@@ -2305,7 +2306,8 @@ function memberModal(name){
   <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">${name?'Lưu':'Thêm thành viên'}</button></div>`);
   const vtSel=()=>$$('#u_vt input:checked').map(i=>i.value);
   const UQ=[...(s.uq||[])];const drawUq=()=>{$('#u_uq').innerHTML=uqEditor(UQ,name||'');bindUq($('#u_uq'),UQ,drawUq)};drawUq();
-  const sync=()=>{const t=vtSel().includes('Trợ giảng');$('#u_uqW').style.display=vtSel().includes('Chủ tịch')?'flex':'none';$('#u_ddW').style.display=t?'flex':'none';$('#u_lvW').style.display=t?'flex':'none';if($('#u_kkW'))$('#u_kkW').style.display=t?'flex':'none';$('#u_jbW').style.display=t?'flex':'none'};sync();$$('#u_vt input').forEach(i=>i.onchange=sync);
+  const sync=()=>{const t=vtSel().includes('Trợ giảng');$('#u_uqW').style.display=vtSel().includes('Chủ tịch')?'flex':'none';$('#u_ddW').style.display=t?'flex':'none';$('#u_lvW').style.display=t?'flex':'none';if($('#u_kkW'))$('#u_kkW').style.display=t?'flex':'none';if($('#u_gsW'))$('#u_gsW').style.display=t?'flex':'none';$('#u_jbW').style.display=t?'flex':'none'};sync();$$('#u_vt input').forEach(i=>i.onchange=sync);
+  {const gsSel=new Set((s.khoiGiaSu||[]).map(kkKey));const gsDraw=()=>{const box=$('#u_gs'),kk=$('#u_kk');if(!box||!kk)return;const cur=new Set([...box.querySelectorAll('input:checked')].map(i=>i.value));const keys=[...new Set(kkToks(kk.value).map(kkKey))];box.innerHTML=keys.length?keys.map(k=>`<label style="display:inline-flex;flex-direction:row;gap:6px;align-items:center;font-weight:700;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink)"><input type="checkbox" value="${esc(k)}" ${(box.dataset.init?cur.has(k):gsSel.has(k))?'checked':''}> ${esc(k)}</label>`).join(''):'<span class="muted" style="font-weight:400">Điền ô Khối kèm được trước</span>';box.dataset.init='1'};gsDraw();$('#u_kk')?.addEventListener('input',gsDraw)}
   const JB={on:new Set(s.jobOn||[]),off:new Set(s.jobOff||[])};
   const drawJb=()=>{const lv=+($('#u_lv').value||0);const D=new Set(jobDef(lv));
     $('#u_jb').innerHTML=JOBS.map(([k,t])=>{const lock=k==='giasu'&&lv<2;const on=!lock&&(JB.on.has(k)||D.has(k)&&!JB.off.has(k));
@@ -2317,7 +2319,7 @@ function memberModal(name){
     const err=cm&&(!cmManage('thanhvien')||(name&&!cmEditablePerson(name))||vt.some(v=>!S.roles.some(r=>r.ten===v&&cmAssignable(r))))?'Chức vụ ngoài phạm vi phòng chuyên môn':!ten?'Nhập họ và tên':!vt.length?'Chọn ít nhất một chức vụ':em&&!/^\S+@\S+\.\S+$/.test(em)?'Email chưa đúng':(!name||name!==ten)&&byName[ten]?'Đã có thành viên trùng tên':'';
     if(err){$('#u_err').textContent=err;return}
     const fromIso=v=>v?v.split('-').reverse().join('/'):'';
-    const o={ten,vt:[...S.roles.map(r=>r.ten).filter(r=>vt.includes(r)||(r==='Nhà phát triển'&&!isDev()&&(s.vt||[]).includes(r))),...(s.vt||[]).filter(v=>!S.roles.some(r=>r.ten===v))],ns:fromIso($('#u_ns').value),sdt:$('#u_sdt').value.replace(/\s/g,''),email:em,batdau:fromIso($('#u_bd').value),dandat:vt.includes('Trợ giảng')?$('#u_dd').value:'',cap:vt.includes('Trợ giảng')?($('#u_lv')?.value??s.cap):'',khoiKem:vt.includes('Trợ giảng')?($('#u_kk')?.value.trim()??s.khoiKem??''):'',jobOn:vt.includes('Trợ giảng')?[...JB.on]:[],jobOff:vt.includes('Trợ giảng')?[...JB.off]:[],tt:$('#u_tt').value,uq:vt.includes('Chủ tịch')?UQ.filter(x=>x!==ten):[]};
+    const o={ten,vt:[...S.roles.map(r=>r.ten).filter(r=>vt.includes(r)||(r==='Nhà phát triển'&&!isDev()&&(s.vt||[]).includes(r))),...(s.vt||[]).filter(v=>!S.roles.some(r=>r.ten===v))],ns:fromIso($('#u_ns').value),sdt:$('#u_sdt').value.replace(/\s/g,''),email:em,batdau:fromIso($('#u_bd').value),dandat:vt.includes('Trợ giảng')?$('#u_dd').value:'',cap:vt.includes('Trợ giảng')?($('#u_lv')?.value??s.cap):'',khoiKem:vt.includes('Trợ giảng')?($('#u_kk')?.value.trim()??s.khoiKem??''):'',khoiGiaSu:vt.includes('Trợ giảng')?($('#u_gs')?[...document.querySelectorAll('#u_gs input:checked')].map(i=>i.value):(s.khoiGiaSu||[])):[],jobOn:vt.includes('Trợ giảng')?[...JB.on]:[],jobOff:vt.includes('Trợ giảng')?[...JB.off]:[],tt:$('#u_tt').value,uq:vt.includes('Chủ tịch')?UQ.filter(x=>x!==ten):[]};
     if(cm){o.phong='CM';o.uq=s.uq||[];o.vt.push(...s.vt.filter(v=>!o.vt.includes(v)&&!S.roles.some(r=>r.ten===v&&cmAssignable(r))))}
     const perm=cm?{...up}:{};if(!cm)$$('.up-sel').forEach(x=>{if(x.value)perm[x.dataset.m]=x.value});
     if(name){Object.assign(byName[name],o);if(name!==ten){STAFF.forEach(x=>{if(x.dandat===name)x.dandat=ten;if(Array.isArray(x.uq))x.uq=x.uq.map(t=>t===name?ten:t)});allItems().forEach(it=>{if(it.lam===name)it.lam=ten;if(it.giao===name)it.giao=ten});delete S.userPerm[name]}}
@@ -3641,7 +3643,7 @@ const CA3=[['Sáng','00:00','12:00','s','trước 12h'],['Chiều','12:00','18:0
 const caOf=bd=>!bd?'s':bd<'12:00'?'s':bd<'18:00'?'c':'t';
 const CA_ICO={s:'☀️',c:'🌤️',t:'🌙'};
 function lvCaList(){try{return localStorage.getItem('vlsn-lv-ca')==='3'?CA3:CA7}catch(e){return CA7}}
-function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i style="background:#fff"></i>Rảnh</span><span class="lvcaleg"><i style="background:#FCA5A5"></i>Bận (có việc)</span><span class="lvcaleg"><i style="background:#A7E3A1"></i>Trực lớp / đứng lớp</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
+function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i style="background:#fff"></i>Rảnh</span><span class="lvcaleg"><i style="background:#FCA5A5"></i>Bận (có việc)</span><span class="lvcaleg"><i style="background:#A7E3A1"></i>Trực lớp / đứng lớp</span><span class="lvcaleg"><b style="color:#DC2626">K10</b>&nbsp;được gia sư · <b>K11</b>&nbsp;chỉ kèm HS</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
 function lvRows(days,P){
   const CA=lvCaList(),me=ME();
   return days.map(d=>{
@@ -3708,6 +3710,11 @@ function giveFromSlot(who,d,bd,kt){
 }
 const shortT=it=>{const t=TYPE_NAME[it.type]||'';if(it.type==='truc')return `Trực ${clsById(it.cls)?.ten||''}`;if(it.type==='giasu')return 'Gia sư';return t+(it.type==='kemhs'?' · '+(it.hs||[]).filter(h=>h.ten).map(h=>h.ten.split(' ').pop()).join(', '):'')};
 /* (20/12) nội dung dạy hiện ngay trong ô lịch (chữ thường, không tô màu) – để QL thấy trợ giảng kèm phần nào, gộp HS cùng nội dung */
+/* (20/12) khối kèm: tách từng khối; khối nằm trong khoiGiaSu = được gia sư (chữ đỏ), còn lại chỉ kèm HS (chữ đen) */
+const kkToks=t=>String(t||'').split(/\s*[-,;]\s*(?![^(]*\))/).map(x=>x.trim()).filter(Boolean);
+const kkKey=x=>{const m=String(x).toUpperCase().match(/KHTN\s*\d*|K\s*\d+/);return (m?m[0]:String(x)).replace(/\s+/g,' ').trim()};
+function kkHtml(st){if(!st||!st.khoiKem)return'';const gs=new Set((st.khoiGiaSu||[]).map(kkKey));
+  return `<span class="lvkk" title="Đỏ: được gia sư khối đó · Đen: chỉ được kèm học sinh">${kkToks(st.khoiKem).map(t=>`<b class="${gs.has(kkKey(t))?'gs':''}">${esc(t)}</b>`).join('<i> - </i>')}</span>`}
 const lvNdOf=it=>String(it.noidung||it.nd||'').trim();
 function lvNd(it){const t=lvNdOf(it);return t?`<span class="lvnd" title="${esc(t)}">Nội dung: ${esc(t)}</span>`:''}
 function cellH(n,d,b){
@@ -3732,7 +3739,7 @@ VIEWS['lich-lam-viec']=el=>{
   el.innerHTML=head('Lịch làm việc',mgr?'Lịch rảnh của toàn bộ trợ giảng và giáo viên theo tuần. Ô trắng có giờ: rảnh – bấm ＋ để giao việc. Ô đỏ: đã có việc. Ô xanh lá: trực lớp. Ô trắng trống: chưa điền lịch.':'Điền lịch rảnh của bạn theo giờ trong ngày. Quản lý chỉ giao việc trong giờ bạn đã đăng ký rảnh.',nav)+(mine?`<div class="seg big" role="group" style="margin-bottom:12px">${[['me','Lịch rảnh của tôi'],['all','Lịch rảnh mọi người']].map(([k,t])=>`<button class="${LV.v===k?'on':''}" data-lv="${k}">${t}</button>`).join('')}</div>`:'')+(mine&&LV.v==='me'?my:'')+
    `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>${lvCaBar()}
      <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên…" value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
-    <div class="lvw"><table class="lvt"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${(()=>{const k=has(n,'Trợ giảng')&&byName[n]?.khoiKem;return k?`<span class="lvkk" title="Khối kèm được">${esc(k)}</span>`:''})()}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
+    <div class="lvw"><table class="lvt"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Trợ giảng')?kkHtml(byName[n]):''}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
     ${lvRows(days,P)}
     </tbody></table></div></div>
    <div class="legend" style="margin-top:8px"><span><i style="background:#CBEFC0"></i>Rảnh</span><span><i style="background:#FFD9A8"></i>Đã có việc</span><span><i style="background:#FFD9A8;border:1px dashed var(--bad)"></i>Việc ngoài giờ đăng ký rảnh</span></div></div>`;
@@ -15408,7 +15415,7 @@ function soAttendanceDate(so,i){
     .lvt .fs.busy[data-fr-mode]::after{content:attr(data-fr-mode);display:inline-block;font-size:10.5px;font-weight:700;padding:0 5px;border-radius:999px}
     div:has(>.lvw)+.legend{display:none}
     .lvt .fs .lvnd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;width:100%;font-size:11.5px;font-weight:600;color:#000;line-height:1.3;white-space:normal}
-    .lvt thead .lvkk{display:block;margin-top:2px;color:#DC2626;font-weight:800;font-size:12px}
+    .lvt thead .lvkk{display:block;margin-top:2px;font-size:12px;white-space:normal}.lvt thead .lvkk b{color:#111827;font-weight:800}.lvt thead .lvkk b.gs{color:#DC2626}.lvt thead .lvkk i{font-style:normal;color:#6b7280}
     .lvt .fs .fadd{opacity:0;margin-left:4px}.lvt td:hover .fadd,.lvt .fadd:focus-visible{opacity:1}
     @media(hover:none){.lvt .fs .fadd{opacity:.85}}
     .lvme tr.lvr-s td{background:var(--ca-s)}.lvme tr.lvr-s th.lvb{background:var(--ca-s2);color:var(--ca-s3)}
