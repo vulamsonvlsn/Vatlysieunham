@@ -4192,7 +4192,7 @@ VIEWS['so-web']=el=>{
   const table=el.querySelector('.sot');
   const openHocBu=ev=>{
     const badge=ev.target.closest('.hbb[data-hb]');
-    if(!badge||!canVoSo(c))return;
+    if(!badge||!(canVoSo(c)||canOpenHocBuSo(c)))return; // v59: phòng quản lý (canOpenHocBuSo) sửa học bù trong sổ như trước v58; TA trực lớp vẫn chụp vở
     const [id,i]=badge.dataset.hb.split('|');
     const student=so.st.find(x=>String(x.id)===id);
     if(!student)return;
