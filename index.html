@@ -3748,7 +3748,7 @@ VIEWS['lich-lam-viec']=el=>{
     <div class="muted" style="font-size:12px;margin-top:6px">↻ lặp lại hằng tuần · 🔒 khung đã có việc được giao, không sửa/xóa được (cần quản trị cấp cao) ${has(me,'Giáo viên')?'· <span class="fs busy day" style="display:inline;padding:1px 6px">Đứng lớp</span> tự lấy theo lịch lớp bạn dạy.':''}</div></div>`:'';
   el.innerHTML=head('Lịch làm việc',mgr?'Lịch rảnh của toàn bộ trợ giảng và giáo viên theo tuần. Ô trắng có giờ: rảnh – bấm ＋ để giao việc. Ô đỏ: đã có việc. Ô xanh lá: trực lớp. Ô trắng trống: chưa điền lịch.':'Điền lịch rảnh của bạn theo giờ trong ngày. Quản lý chỉ giao việc trong giờ bạn đã đăng ký rảnh.',nav)+(mine?`<div class="seg big" role="group" style="margin-bottom:12px">${[['me','Lịch rảnh của tôi'],['all','Lịch rảnh mọi người']].map(([k,t])=>`<button class="${LV.v===k?'on':''}" data-lv="${k}">${t}</button>`).join('')}</div>`:'')+(mine&&LV.v==='me'?my:'')+
    `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>${lvCaBar()}
-     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên hoặc nội dung kèm…" title="Gõ tên người hoặc nội dung (vd: sóng dừng). Không cần gõ dấu. Ô có nội dung khớp được viền cam." value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
+     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên / nội dung…" title="Gõ tên người hoặc nội dung (vd: sóng dừng). Không cần gõ dấu. Ô có nội dung khớp được viền cam." value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
     <div class="lvw"><table class="lvt${lvGon()?' gon':''}"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Trợ giảng')?kkHtml(byName[n]):''}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
     ${lvRows(days,P)}
     </tbody></table></div></div>
@@ -15467,6 +15467,12 @@ function soAttendanceDate(so,i){
     .lvt.gon .fs small::after,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:8px!important;padding:0 2px}
     .lvt.gon th,.lvt.gon td{min-width:90px;width:90px;max-width:90px}
     .lvt.gon .fs.busy.out{outline:1.5px dashed #B91C1C;outline-offset:0;padding:1px 2px}
+    /* (20/12 21:30) thầy: bản Gọn to lên một chút */
+    .lvt.gon .fs,.lvt.gon .fs.busy>span:not(.lvnd),.lvt.gon .fs .lvnd,.lvt.gon .fs.free .t,.lvt.gon .fs.free>*:not(small):not(.fadd){font-size:11px!important}
+    .lvt.gon .fs small::after,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:9px!important}
+    .lvt.gon th,.lvt.gon td{min-width:104px;width:104px;max-width:104px}.lvt.gon td{height:24px}
+    .lvt.gon thead th{font-size:12.5px}.lvt.gon thead .lvkk{font-size:11.5px}.lvt.gon .lvcn{font-size:11px}
+    @media(hover:none){.lvt.gon td:has(.fadd){min-width:118px;width:118px;max-width:118px}}
     @media(max-width:600px){.lvt .stk{min-width:62px;width:62px}.lvt .stk2{left:62px;min-width:64px;width:64px}.lvt .lvct{display:none}.lvt th,.lvt td{min-width:104px}}
   `;
   document.head.append(st);
