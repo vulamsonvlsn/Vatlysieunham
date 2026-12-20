@@ -4039,8 +4039,8 @@ function quitModal(c,st,pre={}){const so=S.so[c.ten],r=moveRec(c,so,st,'');
     so.st=so.st.filter(x=>x!==st);(so.quit??=[]).push(rec);closeMd();rerender();toast(`Đã ghi ${fullHS(st)} nghỉ học`)}}
 function quitUndo(c,j){const so=S.so[c.ten],q=so.quit[j];so.st.push(q.st);so.st.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'));so.quit.splice(j,1);rerender();toast('Đã hoàn tác – học sinh trở lại lớp')}
 function quitStats(){const L=Object.entries(S.so).map(([t,so])=>({c:classes().find(x=>x.ten===t),so})).filter(x=>x.c);const ks=[...new Set(L.map(x=>x.c.khoi))].sort();
-  const all=L.flatMap(x=>(x.so.quit||[]).map(q=>({...q,c:x.c})));
-  const row=x=>{const Q=x.so.quit||[];const tot=stCT(x.so).length+Q.length;return `<tr><td><b>${esc(x.c.ten)}</b></td><td class="n">${tot}</td><td class="n">${stCT(x.so).length}</td><td class="n" style="color:${Q.length?'var(--bad)':''}"><b>${Q.length}</b></td><td class="n">${tot?Math.round(Q.length*1000/tot)/10:0}%</td><td style="font-size:12.5px">${Q.map(q=>`${esc(fullHS(q.st))} <span class="muted">(${fd(q.date)})</span> – ${esc(q.ly)}`).join('<br>')||'<span class="muted">—</span>'}</td></tr>`};
+  const all=L.flatMap(x=>(x.so.quit||[]).filter(q=>!(q.xoa&&q.xoa.nham)).map(q=>({...q,c:x.c})));
+  const row=x=>{const Q=(x.so.quit||[]).filter(q=>!(q.xoa&&q.xoa.nham));const tot=stCT(x.so).length+Q.length;return `<tr><td><b>${esc(x.c.ten)}</b></td><td class="n">${tot}</td><td class="n">${stCT(x.so).length}</td><td class="n" style="color:${Q.length?'var(--bad)':''}"><b>${Q.length}</b></td><td class="n">${tot?Math.round(Q.length*1000/tot)/10:0}%</td><td style="font-size:12.5px">${Q.map(q=>`${esc(fullHS(q.st))} <span class="muted">(${fd(q.date)})</span> – ${esc(q.ly)}`).join('<br>')||'<span class="muted">—</span>'}</td></tr>`};
   openMd(`<h3>📊 Thống kê học sinh nghỉ học – tháng ${NOW.getMonth()+1}/${NOW.getFullYear()}</h3>
    <div class="row" style="gap:10px;margin-bottom:10px">${box2('Tổng số học sinh nghỉ',all.length)}${ks.map(k=>box2('Khối '+k,all.filter(q=>q.khoi===k).length)).join('')}${box2('Đã trao đổi phụ huynh',all.filter(q=>q.ph).length+'/'+all.length)}</div>
    ${ks.map(k=>`<h4 style="margin:12px 0 4px">Khối ${esc(k)}</h4><div class="tw"><table class="ptab"><thead><tr><th>Lớp</th><th class="n">Sĩ số đầu</th><th class="n">Đang học</th><th class="n">Nghỉ học</th><th class="n">Tỉ lệ nghỉ</th><th>Học sinh – ngày – lý do</th></tr></thead><tbody>${L.filter(x=>x.c.khoi===k).map(row).join('')}</tbody></table></div>`).join('')}
@@ -4171,7 +4171,7 @@ VIEWS['so-web']=el=>{
     ${so.days.map((_,i)=>att(st,i)).join('')}<td class="n c-v">${s2.v||''}</td><td class="n c-m">${s2.m||''}</td>${[0,1,2,3,4].map(i=>btC(st,i)).join('')}<td class="n c-l">${s2.late?s2.late+' lần':''}</td><td class="n c-t ${s2.tl==null?'':colBT(s2.tl)}">${s2.tl==null?'':n1(s2.tl)}</td>
     ${[0,1,2,3].map(i=>ktC(st,'k15',i)).join('')}${ktC(st,'k50',0)}${csC(st)}</tr>`}).join('')}
   </tbody></table></div>${fOn&&!SHOW.length?'<div class="card muted" style="margin-top:8px">Không có học sinh nào khớp bộ lọc.</div>':''}
-  ${(so.quit||[]).length?`<div class="card" style="margin-top:10px;padding:10px 14px"><b>⛔ Học sinh đã nghỉ học</b><div class="tw"><table><thead><tr><th>Học sinh</th><th>Ngày nghỉ</th><th>Lý do</th><th>Phụ huynh</th><th>Đã học ở lớp</th><th></th></tr></thead><tbody>${so.quit.map((q,j)=>`<tr><td>${esc(fullHS(q.st))}</td><td>${fd(q.date)}</td><td>${esc(q.ly)}</td><td>${q.ph?'✓ đã trao đổi':'<span class="muted">chưa</span>'}</td><td>đi học ${q.di} buổi · vắng ${q.vang}</td><td>${stu?`<button class="btn sm" data-qundo="${j}">Hoàn tác</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  ${(so.quit||[]).some(q=>!(q.xoa&&q.xoa.nham))?`<div class="card" style="margin-top:10px;padding:10px 14px"><b>⛔ Học sinh đã nghỉ học</b><div class="tw"><table><thead><tr><th>Học sinh</th><th>Ngày nghỉ</th><th>Lý do</th><th>Phụ huynh</th><th>Đã học ở lớp</th><th></th></tr></thead><tbody>${so.quit.map((q,j)=>(q.xoa&&q.xoa.nham)?'':`<tr><td>${esc(fullHS(q.st))}</td><td>${fd(q.date)}</td><td>${esc(q.ly)}</td><td>${q.ph?'✓ đã trao đổi':'<span class="muted">chưa</span>'}</td><td>đi học ${q.di} buổi · vắng ${q.vang}</td><td>${stu?`<button class="btn sm" data-qundo="${j}">Hoàn tác</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
   ${(so.moved||[]).length?`<div class="card" style="margin-top:10px;padding:10px 14px"><b>⇄ Học sinh đã chuyển lớp</b><div class="tw"><table><thead><tr><th>Học sinh</th><th>Chuyển sang</th><th>Ngày</th><th>Ở lớp ${esc(c.ten)}</th><th></th></tr></thead><tbody>${so.moved.map((m,j)=>`<tr><td>${esc(fullHS(m.st))}</td><td><b>${esc(m.to)}</b>${m.pend?' <span class="chip">chờ sổ web lớp này</span>':''}</td><td>${esc(m.den)}</td><td>đi học ${m.rec.di} buổi · vắng ${m.rec.vang}${m.rec.muon?' · muộn '+m.rec.muon:''}</td><td>${stu?`<button class="btn sm" data-mvundo="${j}">Hoàn tác</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
   <div class="muted" style="font-size:12px;margin-top:8px">Điểm danh: x đúng giờ · xm muộn · v vắng · p vắng có phép · new học sinh mới · ô vắng ghi “chưa bù” – bấm để chọn cách học bù: học lớp khác (chuyển x), kèm với trợ giảng (gắn việc kèm, tính khi báo cáo được duyệt), xem video (trợ giảng bấm ô “chưa bù” trong sổ để chụp vở) · 📷 có ảnh vở học bù. Ô “muộn” cạnh BTVN thay cho tô màu ô trong Google Sheets. % CS: đủ buổi + BTVN TB ≥ 70% + KT TB ≥ 7 (rê chuột để xem lý do chưa đạt). ${stu?'Bấm mã HS để sửa/xóa học sinh; bấm “Sửa tên, ngày vào lớp” để sửa ngay trên bảng.':'Chỉ phòng quản lý thêm, sửa, xóa học sinh.'}</div>`;
   $('#soC').onchange=e=>{SOV.cls=e.target.value;rerender()};
@@ -4653,7 +4653,7 @@ function bcClassTable(a,b,kind){const me=ME();const C=classes().filter(c=>S.so[c
     let bt,kt;if(kind==='thang'){const cols=[0,1,2,3,4].filter(j=>act.some(x=>x.bt[j].p!==''));bt=act.filter(x=>cols.some(j=>x.bt[j].p!=='new'&&(x.bt[j].p===''||(numV(x.bt[j].p)??0)<70))).length;
       kt=act.filter(x=>[...x.k15,...x.k50].some(o=>numV(o.d)!=null&&(numV(o.l)??numV(o.d))<7)).length}
     else{const I=soInfo(c);bt=new Set(I.btv.map(v=>v.st.id)).size;kt=new Set(I.kt.map(v=>v.st.id)).size}
-    const q=(so.quit||[]).filter(r=>r.date>=a&&r.date<b).length;
+    const q=(so.quit||[]).filter(r=>!(r.xoa&&r.xoa.nham)&&r.date>=a&&r.date<b).length;
     return {c,n:act.length,hsV,buoiV,hsNb,bt,kt,q}}).sort((x,y)=>(x.c.khoi+'').localeCompare(y.c.khoi+'')||(x.c.hinh===y.c.hinh?0:x.c.hinh==='Online'?1:-1)||x.c.ten.localeCompare(y.c.ten,'vi',{numeric:true}));
   const fmtHs=v=>v==null?'—':String(v).replace('.',',');const hsN=r=>fmtHs(Math.round(r.n*(heSo(r.c)??1)*1000)/1000);
   const sum=k=>rows.reduce((t,r)=>t+r[k],0);const red=v=>v?`style="color:var(--bad);font-weight:700"`:'';
@@ -5053,7 +5053,7 @@ function absWarnBind(el){const L=absWarnList();
 /* ================= BÁO CÁO: HỌC SINH NGHỈ HỌC ================= */
 const QR={k:'',lop:'',q:''};
 function quitReport(a,b){const me=ME(),all_=isMgr()||isTop();if(!all_&&!has(me,'Giáo viên')&&!hasGvDelegation(me))return '';
-  let L=Object.entries(S.so||{}).flatMap(([t,so])=>{const c=classes().find(x=>x.ten===t)||{ten:t,khoi:'',gv:'',ta:[]};return (so.quit||[]).map((q,j)=>({...q,c,j}))}).filter(q=>all_||gvLa(q.c.gv,me));
+  let L=Object.entries(S.so||{}).flatMap(([t,so])=>{const c=classes().find(x=>x.ten===t)||{ten:t,khoi:'',gv:'',ta:[]};return (so.quit||[]).map((q,j)=>({...q,c,j}))}).filter(q=>!(q.xoa&&q.xoa.nham)).filter(q=>all_||gvLa(q.c.gv,me));
   L=L.filter(q=>{const d=new Date(q.date);return d>=a&&d<b});const L0=L;
   L=L.filter(q=>(!QR.k||q.c.khoi===QR.k)&&(!QR.lop||q.c.ten===QR.lop)&&(!QR.q||String(q.ly).toLowerCase().includes(QR.q.toLowerCase())));
   const ks=[...new Set(L0.map(q=>q.c.khoi))].sort(),ls=[...new Set(L0.map(q=>q.c.ten))].sort((x,y)=>x.localeCompare(y,'vi',{numeric:true}));
@@ -5972,7 +5972,7 @@ if(typeof toast==='function'&&!toast._slq){const _t=toast;window.toast=toast=fun
 const say=(t)=>{toast._mute=true;try{toast(t)}finally{toast._mute=false}};
 
 /* ---------- mã VL toàn trung tâm (mỗi em 1 mã, đi theo em qua các lớp) ---------- */
-function allRows(){const out=[];Object.entries(S.so||{}).forEach(([cls,so])=>{(so.st||[]).forEach(st=>out.push({st,cls,so,tt:'dang'}));(so.quit||[]).forEach(q=>out.push({st:q.st,cls,so,tt:q.loai==='Bảo lưu'?'baoluu':'nghi',q}))});return out}
+function allRows(){const out=[];Object.entries(S.so||{}).forEach(([cls,so])=>{(so.st||[]).forEach(st=>out.push({st,cls,so,tt:'dang'}));(so.quit||[]).forEach(q=>!(q.xoa&&q.xoa.nham)&&out.push({st:q.st,cls,so,tt:q.loai==='Bảo lưu'?'baoluu':'nghi',q}))});return out}
 function vlOf(st){if(!st)return '';if(masked())return '';const k=st.vlKey||st.id;if(!k)return '';if(Q.vl[k])return Q.vl[k];Q.vlN++;Q.vl[k]='VL'+String(Q.vlN).padStart(4,'0');if(!st.vlKey)st.vlKey=k;return Q.vl[k]}
 function cap(){if(masked())return;const rows=allRows().filter(r=>r.tt==='dang'&&isOff(r.st)).sort((a,b)=>a.cls.localeCompare(b.cls,'vi',{numeric:true})||String(a.st.ma).localeCompare(String(b.st.ma),'vi',{numeric:true}));let n=0;rows.concat(allRows()).forEach(r=>{const k=r.st.vlKey||r.st.id;if(k&&!Q.vl[k]){vlOf(r.st);n++}});if(n)qSave()}
 const clsOf=ten=>classes().find(c=>c.ten===ten)||Object.values(S.months||{}).flat().find(c=>c.ten===ten);
@@ -9017,7 +9017,7 @@ VIEWS['hs-nghi']=el=>{const me=meNow();let A=quitAll();if(!isTPQL()&&!isAdm())A=
    ${L.map((x,i)=>{const Q=x.q,c=x.c||{},pt=hnPT(x),nguoiGhi=Q.nguoiGhi||Q.by;const due=Q.duKien&&day0(new Date(Q.duKien))<=day0(NOW);return `<tr><td>${Q.date?fd(new Date(Q.date)):'—'}</td><td>${esc(c.hinh==='Online'?'Online':(c.coso||'—'))}</td><td><b>${esc(fullHS(Q.st))}</b><small>${esc(Q.st.ma?('Mã '+Q.st.ma):'')}${Q.di!=null?' · đã học '+Q.di+' buổi':''}</small></td><td>${esc(x.cls)}</td><td>${esc(c.gv?short(c.gv):'—')}</td><td>${esc(pt?short(pt):'—')}${nguoiGhi&&nguoiGhi!==pt?`<small class="muted">Người ghi: ${esc(short(nguoiGhi))}</small>`:''}</td>
      <td style="max-width:220px">${esc(Q.ly||'—')}</td><td style="max-width:220px">${Q.pa?esc(Q.pa):'<span class="muted">chưa ghi</span>'}</td>${HNV.tab==='tam'?`<td>${Q.duKien?`<span class="hm-st ${due?'hm-b':'hm-i'}">${fd(new Date(Q.duKien))}${due?' – đến hẹn':''}</span>`:'—'}</td>`:''}
      <td style="min-width:200px">${(Q.notes||[]).map((n,j)=>`<div class="hnt">🗒 ${esc(n.t)} <span class="muted">· ${esc(short(n.by||''))} ${n.at?fd(new Date(n.at)):''}</span><button data-hnx="${i}:${j}" aria-label="Xóa ghi chú">✕</button></div>`).join('')}${HNV.tab==='xoa'?'':`<div class="row" style="gap:4px;flex-wrap:nowrap;margin-top:3px"><input class="f" data-hni="${i}" placeholder="Thêm ghi chú…" style="font-size:12.5px;padding:3px 6px"><button class="btn sm" data-hna="${i}">＋</button></div>`}</td>
-     <td>${HNV.tab==='xoa'?`<small class="muted" style="display:block;margin-bottom:4px">Xoá bởi ${esc(short(Q.xoa.by||''))}${Q.xoa.at?' · '+fd(new Date(Q.xoa.at)):''}</small><button class="btn sm" data-hnkp="${i}">↺ Khôi phục</button>`:`<button class="btn sm pri" data-hntt="${i}">↩ Tái tục</button>${coXoa?`<button class="btn sm" data-hnxoa="${i}" style="margin-top:4px;color:var(--bad)" title="Xoá khỏi danh sách nghỉ (chỉ cô Trang)">🗑 Xoá</button>`:''}`}</td></tr>`}).join('')||`<tr><td colspan="11" class="muted" style="padding:14px">Không có học sinh.</td></tr>`}</tbody></table></div>`;
+     <td style="${HNV.tab==='xoa'?'min-width:160px':''}">${HNV.tab==='xoa'?`<small class="muted" style="display:block;margin-bottom:4px">${Q.xoa.nham?'<b style="color:var(--bad)">Ghi nhầm</b> – không tính thống kê':'Chỉ dọn – vẫn tính thống kê'}<br>Xoá bởi ${esc(short(Q.xoa.by||''))}${Q.xoa.at?' · '+fd(new Date(Q.xoa.at)):''}</small><button class="btn sm" data-hnkp="${i}">↺ Khôi phục</button>`:`<button class="btn sm pri" data-hntt="${i}">↩ Tái tục</button>${coXoa?`<button class="btn sm" data-hnxoa="${i}" style="margin-top:4px;color:var(--bad)" title="Xoá khỏi danh sách nghỉ (chỉ cô Trang)">🗑 Xoá</button>`:''}`}</td></tr>`}).join('')||`<tr><td colspan="11" class="muted" style="padding:14px">Không có học sinh.</td></tr>`}</tbody></table></div>`;
   el.querySelectorAll('[data-hnt]').forEach(b=>b.onclick=()=>{HNV.tab=b.dataset.hnt;rerender()});
   const qi=Q$('#hnQ');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(()=>{HNV.q=qi.value;rerender();const n=Q$('#hnQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},300)};
   const add=i=>{const inp=el.querySelector(`[data-hni="${i}"]`);const t=inp.value.trim();if(!t)return;(L[i].q.notes??=[]).push({t,by:me,at:new Date(NOW)});schedP();rerender();toast('Đã thêm ghi chú')};
@@ -9029,9 +9029,11 @@ VIEWS['hs-nghi']=el=>{const me=meNow();let A=quitAll();if(!isTPQL()&&!isAdm())A=
   Q$('#hnAdd').onclick=baoNghi};
 function hnXoa(x){if(!hnCoXoa()){toast('Chỉ cô Trang được xoá học sinh trong danh sách nghỉ');return}const Q=x.q;
   openMd(`<h3>🗑 Xoá khỏi danh sách nghỉ</h3><div style="margin:6px 0 10px"><b>${esc(fullHS(Q.st))}</b> – lớp ${esc(x.cls)}${Q.st.ma?' · Mã '+esc(Q.st.ma):''}<br><span class="muted">${esc(Q.loai||'Nghỉ học')}${Q.date?' từ '+fd(new Date(Q.date)):''}${Q.ly?' · '+esc(Q.ly):''}</span></div>
-   <div class="muted" style="font-size:12.5px">Học sinh không còn hiện trong Danh sách học sinh nghỉ và không quay lại sổ theo dõi. Bấm nhầm thì vào thẻ <b>🗑 Đã xoá</b> để khôi phục.</div>
+   <div style="display:grid;gap:8px;margin:0 0 10px"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px"><input type="radio" name="hnxk" value="don" checked style="margin-top:3px"><span><b>Chỉ dọn danh sách</b><br><small class="muted">Học sinh nghỉ thật. Vẫn tính trong mục nghỉ của sổ và các thống kê nghỉ.</small></span></label>
+   <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px"><input type="radio" name="hnxk" value="nham" style="margin-top:3px"><span><b>Ghi nhầm</b><br><small class="muted">Dòng này không phải ca nghỉ thật. Bỏ khỏi mục nghỉ của sổ, hồ sơ HS, feedback và mọi thống kê nghỉ.</small></span></label></div>
+   <div class="muted" style="font-size:12.5px">Cả hai cách học sinh đều không quay lại sổ theo dõi. Bấm nhầm thì vào thẻ <b>🗑 Đã xoá</b> để khôi phục.</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok" style="background:var(--bad);border-color:var(--bad)">Xoá</button></div>`);
-  Q$('#x').onclick=closeMd;Q$('#ok').onclick=()=>{if(!hnCoXoa())return;Q.xoa={by:meNow(),at:new Date(NOW)};schedP();closeMd();rerender();toast(`Đã xoá ${fullHS(Q.st)} khỏi danh sách nghỉ`)}}
+  Q$('#x').onclick=closeMd;Q$('#ok').onclick=()=>{if(!hnCoXoa())return;const nham=(document.querySelector('input[name="hnxk"]:checked')||{}).value==='nham';Q.xoa={by:meNow(),at:new Date(NOW),nham};schedP();closeMd();rerender();toast(`Đã xoá ${fullHS(Q.st)} khỏi danh sách nghỉ`)}}
 function baoNghi(){const C=classes().filter(c=>S.so&&S.so[c.ten]).sort((a,b)=>a.ten.localeCompare(b.ten,'vi',{numeric:true}));
   openMd(`<h3>Thêm học sinh nghỉ / tạm nghỉ</h3><div class="muted" style="font-size:12.5px;margin:-4px 0 8px">Chọn lớp và học sinh, bấm Tiếp tục để điền biểu mẫu nghỉ học giống trong sổ theo dõi. Lưu xong học sinh chuyển xuống phần Nghỉ / Tạm nghỉ (bảo lưu) của sổ.</div><div class="fm"><label>Lớp<select class="f h-lop" id="bn_c"><option value="">— chọn lớp —</option>${C.map(c=>`<option value="${esc(c.ten)}">${esc(c.ten)}</option>`).join('')}</select></label><label>Học sinh<select class="f h-ten" id="bn_s"><option value="">— chọn học sinh —</option></select></label></div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tiếp tục</button></div>`);
@@ -9105,7 +9107,7 @@ function fbStudents(){const out=[];const C=new Map();for(const c of classes())if
     const one=(st,quit)=>{if(typeof hasMa==='function'&&!hasMa(st))return;const hm=hmOf(cls,st);let fa=null;(st.att||[]).some((a,i)=>{if(a&&String(a).trim()){fa=missDate(so,i);return !!fa}return false});
       const vao=hm?day0(new Date(hm.vao.thuc||hm.vao.date)):fbParse(st.vao);const ql=c.ql||'';
       out.push({key:fbKey(cls,st),cls,c,st,so,ten:fullHS(st),vao,fa,ql,quit:quit||null,moi:!!hm})};
-    (so.st||[]).forEach(st=>one(st,null));(so.quit||[]).forEach(q=>q.st&&one(q.st,q))});return out}
+    (so.st||[]).forEach(st=>one(st,null));(so.quit||[]).forEach(q=>q.st&&!(q.xoa&&q.xoa.nham)&&one(q.st,q))});return out}
 /* các kỳ cần lấy: buổi đầu + từng tháng */
 function fbKys(s,addMonth=fbAddM){const K=[];const neo=s.vao||s.fa;const qd=s.quit?day0(fbParse(s.quit.date||s.quit.ngay)||NOW):null;
   if(s.fa&&s.vao&&s.vao>=FB0)K.push({k:'dau',t:'Sau buổi học đầu',due:addD(day0(s.fa),2)});
@@ -9892,7 +9894,7 @@ function clsLevel(L){const n=L.length;if(!n)return '';for(const k of ['do','vang
 function perfData(){const me=meX(),tp=tpX();const a=new Date(NOW.getFullYear(),NOW.getMonth(),1),b=new Date(NOW.getFullYear(),NOW.getMonth()+1,1);
   const HM=hmScope().filter(h=>{const d=h.ngay?new Date(h.ngay):null;return d&&d>=a&&d<b&&(tp?(!QLV.nv||h.pt===QLV.nv):h.pt===me)});
   const paid=HM.filter(h=>h.hocPhi==='Hoàn thành HP').length;
-  const C=scopeCls();let dang=0,nghi=0;C.forEach(c=>{const so=S.so?.[c.ten];if(!so)return;dang+=official(so).length;(so.quit||[]).forEach(q=>{const d=q.date?new Date(q.date):null;if(q.loai!=='Bảo lưu'&&d&&d>=a&&d<b)nghi++})});
+  const C=scopeCls();let dang=0,nghi=0;C.forEach(c=>{const so=S.so?.[c.ten];if(!so)return;dang+=official(so).length;(so.quit||[]).forEach(q=>{const d=q.date?new Date(q.date):null;if(!(q.xoa&&q.xoa.nham)&&q.loai!=='Bảo lưu'&&d&&d>=a&&d<b)nghi++})});
   const I=allInfo(C);const by={};I.forEach(x=>(by[x.c.ten]??=[]).push(x));const CL={do:0,vang:0,xanh:0,'':0};C.forEach(c=>{CL[clsLevel(by[c.ten]||[])]++});
   return{HM,paid,dang,nghi,CL,nC:C.length,I}}
 const pctS=(x,y)=>y?Math.round(x/y*100)+'%':'—';
@@ -10120,7 +10122,7 @@ function performance(){
   for(const c of assigned){
     const list=students.get(c.ten)||[];
     const level=clsLevel(list);
-    const quit=(S.so?.[c.ten]?.quit||[]).filter(q=>!isTemporary(q)&&inMonth(q.date)).length;
+    const quit=(S.so?.[c.ten]?.quit||[]).filter(q=>!(q.xoa&&q.xoa.nham)&&!isTemporary(q)&&inMonth(q.date)).length;
     for(const row of [byStaff.get(c.ql),total]){
       row.active+=list.length;
       row.quit+=quit;
@@ -10162,7 +10164,7 @@ function departures(){
   const paint=()=>{
     const date=+day0(dateOf(input.value));
     const rows=Object.entries(S.so||{}).sort(([a],[b])=>a.localeCompare(b,'vi',{numeric:true})).map(([name,so])=>{
-      const list=(so.quit||[]).filter(q=>q.date&&+day0(dateOf(q.date))===date);
+      const list=(so.quit||[]).filter(q=>!(q.xoa&&q.xoa.nham)&&q.date&&+day0(dateOf(q.date))===date);
       if(!list.length)return '';
       const temporary=list.filter(isTemporary).length;
       const names=list.map(q=>`${esc(q.st?fullHS(q.st):'—')} <span class="chip">${esc(isTemporary(q)?q.loai:'Nghỉ hẳn')}</span>`).join(' · ');
@@ -10327,7 +10329,7 @@ const NF={lop:'',loai:''};
 const isTam=q=>q.loai==='Bảo lưu'||q.loai==='Tạm nghỉ';
 VIEWS['tp-hs-nghi']=el=>{el.innerHTML=head('Học sinh nghỉ trong tháng',`Nghỉ hẳn và tạm nghỉ (bảo lưu) tháng ${p2(NOW.getMonth()+1)}/${NOW.getFullYear()}.`);
   safe('HS nghỉ trong tháng',el,()=>{
-    const A=[];Object.entries(S.so||{}).forEach(([cls,so])=>(so.quit||[]).forEach(q=>{if(inMon(q.date))A.push({cls,q,c:clsOf(cls)})}));
+    const A=[];Object.entries(S.so||{}).forEach(([cls,so])=>(so.quit||[]).forEach(q=>{if(!(q.xoa&&q.xoa.nham)&&inMon(q.date))A.push({cls,q,c:clsOf(cls)})}));
     A.sort((a,b)=>toD(b.q.date)-toD(a.q.date));
     const lops=[...new Set(A.map(x=>x.cls))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
     const L=A.filter(x=>(!NF.lop||x.cls===NF.lop)&&(!NF.loai||(NF.loai==='tam')===isTam(x.q)));
@@ -10547,7 +10549,7 @@ function bcData({inR}){
     const grpS=[['cho','Chờ nhận ca'],['chua','Đã nhận ca – chưa chuyển vào lớp'],['doi','Đã chuyển vào lớp – chờ buổi đầu'],['qua','Quá buổi đầu – chưa điểm danh'],['mat','Không thấy trong sổ']];
     const lab=x=>(grpS.find(g=>g[0]===x.s.k)||['','Khác'])[1];const rowsD=grpS.map(g=>g[1]).filter(l=>W.some(x=>lab(x)===l));
     /* 4. nghỉ hẳn / tạm nghỉ */
-    const Q=[];Object.entries(S.so||{}).forEach(([cls,so])=>(so.quit||[]).forEach(q=>{if(inR(q.date))Q.push({q,c:clsOf(cls)})}));
+    const Q=[];Object.entries(S.so||{}).forEach(([cls,so])=>(so.quit||[]).forEach(q=>{if(!(q.xoa&&q.xoa.nham)&&inR(q.date))Q.push({q,c:clsOf(cls)})}));
     const loai=x=>(x.q.loai==='Bảo lưu'||x.q.loai==='Tạm nghỉ')?'Tạm nghỉ / bảo lưu':'Nghỉ hẳn';
     /* 5. sĩ số hiện tại */
     const R=siRows().filter(x=>grp(x.c)!=='Nguyên Hồng'&&GROUPS.includes(grp(x.c)));const sum=L=>L.reduce((a,x)=>({tl:a.tl+x.tl,thuc:a.thuc+x.thuc}),{tl:0,thuc:0});
