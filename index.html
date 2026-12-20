@@ -3609,7 +3609,7 @@ const CA3=[['Sáng','00:00','12:00','s','trước 12h'],['Chiều','12:00','18:0
 const caOf=bd=>!bd?'s':bd<'12:00'?'s':bd<'18:00'?'c':'t';
 const CA_ICO={s:'☀️',c:'🌤️',t:'🌙'};
 function lvCaList(){try{return localStorage.getItem('vlsn-lv-ca')==='3'?CA3:CA7}catch(e){return CA7}}
-function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i class="ca-s"></i>Sáng</span><span class="lvcaleg"><i class="ca-c"></i>Chiều</span><span class="lvcaleg"><i class="ca-t"></i>Tối</span><span class="lvcaleg"><i class="bn"></i>Bận</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
+function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i class="ca-s"></i>Sáng</span><span class="lvcaleg"><i class="ca-c"></i>Chiều</span><span class="lvcaleg"><i class="ca-t"></i>Tối</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
 function lvRows(days,P){
   const CA=lvCaList(),me=ME();
   return days.map(d=>{
@@ -3620,10 +3620,8 @@ function lvRows(days,P){
     cells.forEach((col,pi)=>{for(let i=0;i<CA.length;){let j=i+1;if(col[i])while(j<CA.length&&col[j]===col[i])j++;span[pi][i]=j-i;for(let k=i+1;k<j;k++)skip[pi][k]=true;i=j}});
     return CA.map((b,bi)=>{const last=bi===CA.length-1,first=bi===0,bEnd=!last&&CA[bi+1][3]!==b[3];
       return `<tr class="ca-${b[3]}${last?' eod':''}${bEnd?' bend':''}${today?' istoday':''}">${first?`<th class="stk dy${today?' today':''}" rowspan="${CA.length}"><div class="lvdw"><div class="lvd">${THU_FULL[thuOf(d)]}</div><div class="lvdd">${fd(d)}</div>${today?'<div class="lvtd">Hôm nay</div>':''}</div></th>`:''}<th class="stk2"><span class="lvcn">${b[0]}</span><span class="lvct">${b[4]}</span></th>${P.map((n,pi)=>{if(skip[pi][bi])return'';const sp=span[pi][bi],mixed=sp>1&&CA[bi+sp-1][3]!==b[3];
-        // trợ giảng không đăng ký rảnh và không có việc trong ca này = bận → gạch chéo ô
-        const busy=!cells[pi][bi]&&has(n,'Trợ giảng');
-        const cl=[sp>1?'mg':'',mixed?'mx':'',n===me?'me':'',busy?'bn':''].filter(Boolean).join(' ');
-        return `<td${sp>1?` rowspan="${sp}"`:''}${cl?` class="${cl}"`:''}${busy?' title="Bận – chưa đăng ký rảnh ca này"':''}>${cells[pi][bi]}</td>`}).join('')}</tr>`}).join('')}).join('');
+        const cl=[sp>1?'mg':'',mixed?'mx':'',n===me?'me':''].filter(Boolean).join(' ');
+        return `<td${sp>1?` rowspan="${sp}"`:''}${cl?` class="${cl}"`:''}>${cells[pi][bi]}</td>`}).join('')}</tr>`}).join('')}).join('');
 }
 const mon0=d=>{const x=day0(d);return addD(x,-((x.getDay()+6)%7))};
 const LV={w:mon0(NOW),f:'all',q:'',v:'me'};
@@ -15324,7 +15322,6 @@ function soAttendanceDate(so,i){
     :root{--ca-s:#E4F2D8;--ca-s2:#C4E3AC;--ca-s3:#2F6B16;--ca-c:#E1EAFB;--ca-c2:#BCD0F4;--ca-c3:#1F4C9A;--ca-t:#FFF5D1;--ca-t2:#F7DE8A;--ca-t3:#8A5A00}
     .lvcabar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;font-weight:600}
     .lvcaleg{display:inline-flex;align-items:center;gap:5px}.lvcaleg i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid #0002}
-    .lvcaleg i.bn{background:#EEF0F3}
     .lvcaleg i.ca-s{background:var(--ca-s2)}.lvcaleg i.ca-c{background:var(--ca-c2)}.lvcaleg i.ca-t{background:var(--ca-t2)}
     .lvt{font-size:12.5px}
     .lvt thead th{background:#FFF27A;color:#1f2937;font-size:12.5px;padding:8px 6px;border-bottom:2px solid #1f2937}
@@ -15341,7 +15338,6 @@ function soAttendanceDate(so,i){
     .lvt tr.ca-c td{background:var(--ca-c)}.lvt tr.ca-c .stk2{background:var(--ca-c2);color:var(--ca-c3)}
     .lvt tr.ca-t td{background:var(--ca-t)}.lvt tr.ca-t .stk2{background:var(--ca-t2);color:var(--ca-t3)}
     .lvt td.mx{background:#fff!important}
-    .lvt tr td.bn{background:#EEF0F3!important}
     .lvt td:has(.fs.busy) .frSlot[data-fr-busy-slot]{display:none}
     .lvt td{height:36px}.lvt td.mg{vertical-align:middle}
     .lvt td.me{box-shadow:inset 2px 0 0 #E0B400,inset -2px 0 0 #E0B400}
