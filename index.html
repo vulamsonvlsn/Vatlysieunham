@@ -3723,19 +3723,22 @@ const kkKey=x=>{const m=String(x).toUpperCase().match(/KHTN\s*\d*|K\s*\d+/);retu
 function kkHtml(st){if(!st||!st.khoiKem)return'';const gs=new Set((st.khoiGiaSu||[]).map(kkKey));
   return `<span class="lvkk" title="Đỏ: được gia sư khối đó · Đen: chỉ được kèm học sinh">${kkToks(st.khoiKem).map(t=>`<b class="${gs.has(kkKey(t))?'gs':''}">${esc(t)}</b>`).join('<i> - </i>')}</span>`}
 const lvNdOf=it=>String(it.noidung||it.nd||'').trim();
+// (20/12) ô tìm kiếm: tìm theo tên hoặc nội dung kèm (không cần gõ dấu); ô khớp nội dung có viền cam
+const lvNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
+function lvHit(it){const q=lvNorm(typeof LV!=='undefined'&&LV.q).trim();return !!q&&lvNorm(lvNdOf(it)+' '+lvLb(it)).includes(q)}
 function lvNd(it){const t=lvNdOf(it);return t?`<span class="lvnd" title="${esc(t)}">Nội dung: ${esc(t)}</span>`:''}
 function cellH(n,d,b){
   const [,B0,B1]=b;const S1=slotsOn(n,d).filter(s=>ovl(s.bd,s.kt,B0,B1));const T=timedTasks(n,d).filter(it=>ovl(it.bd,it.kt,B0,B1)&&(!isCmLead()||canSee(it)));const mgr=isMgr()||(cmManage('lich-lam-viec')&&cmManage('kem'));
   let h='';
   S1.forEach(s=>{const busy=T.filter(it=>ovl(it.bd,it.kt,s.bd,s.kt));
-    if(busy.length)busy.forEach(it=>{h+=`<button class="fs busy${it._gv?' day':''}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${esc((it._lb||titleOf(it))+(lvNdOf(it)?'\nNội dung: '+lvNdOf(it):''))}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
+    if(busy.length)busy.forEach(it=>{h+=`<button class="fs busy${it._gv?' day':''}${it.type==='truc'||it._gv?' tl':''}${lvHit(it)?' hit':''}" ${it.id?`data-it="${it.id}"`:''} title="${esc((it._lb||titleOf(it))+(lvNdOf(it)?'\nNội dung: '+lvNdOf(it):''))}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
     else h+=`<div class="fs free"><span class="t" ${canEditSlot(s)?`data-fe="${s.id}" role="button" title="Sửa khung rảnh"`:''}>${hm(s.bd)}–${hm(s.kt)}</span>${mgr?`<button class="fadd" data-give="${esc(n)}|${iso(d)}|${s.bd}|${s.kt}" title="Giao việc trong khung này">＋</button>`:''}</div>`});
-  T.filter(it=>!S1.some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).forEach(it=>{h+=`<button class="fs busy ${it._gv?'day':'out'}${it.type==='truc'||it._gv?' tl':''}" ${it.id?`data-it="${it.id}"`:''} title="${it._gv?esc(it._lb):'Việc ngoài giờ đăng ký rảnh'}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
+  T.filter(it=>!S1.some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).forEach(it=>{h+=`<button class="fs busy ${it._gv?'day':'out'}${it.type==='truc'||it._gv?' tl':''}${lvHit(it)?' hit':''}" ${it.id?`data-it="${it.id}"`:''} title="${it._gv?esc(it._lb):'Việc ngoài giờ đăng ký rảnh'}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
   return h;
 }
 VIEWS['lich-lam-viec']=el=>{
   const me=ME(),mgr=isMgr()||cmManage('lich-lam-viec'),w=LV.w,days=[...Array(7)].map((_,i)=>addD(w,i));
-  let P=freePeople();if(LV.f==='ta')P=P.filter(n=>has(n,'Trợ giảng'));if(LV.f==='gv')P=P.filter(n=>has(n,'Giáo viên'));if(LV.f==='ql')P=P.filter(n=>has(n,'Quản lý'));if(LV.q)P=P.filter(n=>n.toLowerCase().includes(LV.q.toLowerCase()));
+  let P=freePeople();if(LV.f==='ta')P=P.filter(n=>has(n,'Trợ giảng'));if(LV.f==='gv')P=P.filter(n=>has(n,'Giáo viên'));if(LV.f==='ql')P=P.filter(n=>has(n,'Quản lý'));if(LV.q){const q=lvNorm(LV.q).trim();if(q)P=P.filter(n=>lvNorm(n).includes(q)||days.some(d=>timedTasks(n,d).some(it=>(!isCmLead()||canSee(it))&&lvHit(it))))}
   P.sort((a,b)=>(a===me?-1:b===me?1:0)||(has(b,'Trợ giảng')-has(a,'Trợ giảng'))||a.localeCompare(b,'vi'));
   const nav=`<div class="row" style="gap:6px"><button class="btn sm" id="lwP">◀</button><b style="min-width:170px;text-align:center">Tuần ${fd(w)} – ${fd(addD(w,6))}</b><button class="btn sm" id="lwN">▶</button><button class="btn sm" id="lwT">Tuần này</button></div>`;
   const mine=freePeople().includes(me)&&(!mgr||has(me,'Quản lý')&&!isAdmin(me));
@@ -3745,7 +3748,7 @@ VIEWS['lich-lam-viec']=el=>{
     <div class="muted" style="font-size:12px;margin-top:6px">↻ lặp lại hằng tuần · 🔒 khung đã có việc được giao, không sửa/xóa được (cần quản trị cấp cao) ${has(me,'Giáo viên')?'· <span class="fs busy day" style="display:inline;padding:1px 6px">Đứng lớp</span> tự lấy theo lịch lớp bạn dạy.':''}</div></div>`:'';
   el.innerHTML=head('Lịch làm việc',mgr?'Lịch rảnh của toàn bộ trợ giảng và giáo viên theo tuần. Ô trắng có giờ: rảnh – bấm ＋ để giao việc. Ô đỏ: đã có việc. Ô xanh lá: trực lớp. Ô trắng trống: chưa điền lịch.':'Điền lịch rảnh của bạn theo giờ trong ngày. Quản lý chỉ giao việc trong giờ bạn đã đăng ký rảnh.',nav)+(mine?`<div class="seg big" role="group" style="margin-bottom:12px">${[['me','Lịch rảnh của tôi'],['all','Lịch rảnh mọi người']].map(([k,t])=>`<button class="${LV.v===k?'on':''}" data-lv="${k}">${t}</button>`).join('')}</div>`:'')+(mine&&LV.v==='me'?my:'')+
    `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>${lvCaBar()}
-     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên…" value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
+     <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên hoặc nội dung kèm…" title="Gõ tên người hoặc nội dung (vd: sóng dừng). Không cần gõ dấu. Ô có nội dung khớp được viền cam." value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
     <div class="lvw"><table class="lvt${lvGon()?' gon':''}"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Trợ giảng')?kkHtml(byName[n]):''}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
     ${lvRows(days,P)}
     </tbody></table></div></div>
@@ -15459,6 +15462,7 @@ function soAttendanceDate(so,i){
     .lvt.gon .fs .fadd{position:absolute;right:1px;top:50%;transform:translateY(-50%);margin:0;width:16px;height:16px;line-height:16px;font-size:12px;padding:0;border-radius:4px;z-index:2;box-shadow:0 0 0 2px #fff}
     @media(hover:none){.lvt.gon td:has(.fadd){padding-right:18px;min-width:106px;width:106px;max-width:106px}}
     .lvt.gon tr.eod td,.lvt.gon tr.eod th{border-bottom-width:2.5px}
+    .lvt .fs.busy.hit{box-shadow:inset 0 0 0 2.5px #F59E0B!important;border-radius:3px}
     .lvt.gon .fs{font-size:9.5px}.lvt.gon .fs.busy>span:not(.lvnd),.lvt.gon .fs .lvnd{font-size:9.5px}.lvt.gon .fs.free .t,.lvt.gon .fs.free>*:not(small):not(.fadd){font-size:9.5px!important}
     .lvt.gon .fs small::after,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:8px!important;padding:0 2px}
     .lvt.gon th,.lvt.gon td{min-width:90px;width:90px;max-width:90px}
