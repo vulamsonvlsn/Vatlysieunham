@@ -1015,9 +1015,40 @@ VIEWS['cho-duyet']=el=>{
   const L=allItems().filter(it=>canApprove(it)).sort((a,b)=>(a.submitted||a.date)-(b.submitted||b.date));
   el.innerHTML=head('Chờ duyệt',`Báo cáo trợ giảng đã nộp. ${cmManage('cho-duyet')?'Bạn duyệt báo cáo của phòng chuyên môn.':isAdmin()?'Quản trị duyệt được mọi việc.':'Bạn duyệt các việc do chính bạn giao.'} Trực lớp không cần duyệt.`)+xoaDNQueue()+
   `<div class="card tw"><table><thead><tr><th>Công việc</th><th>Loại</th><th>Trợ giảng</th><th>Nộp lúc</th><th>Cảnh báo</th></tr></thead><tbody>
-  ${L.map(it=>`<tr class="click" data-it="${it.id}"><td><b>${esc(titleOf(it))}</b></td><td>${TYPE_NAME[it.type]}</td><td>${esc(it.lam)}</td><td>${it.submitted?fd(it.submitted)+' '+ft(it.submitted):''}</td><td>${it.ql?`<span class="pill s-late">${esc(it.ql)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Không có báo cáo nào chờ duyệt.</td></tr>'}</tbody></table></div>`;
-  bindItems(el);
+  ${L.map(it=>`<tr class="click" data-it="${it.id}"><td><b>${esc(titleOf(it))}</b></td><td>${TYPE_NAME[it.type]}</td><td>${esc(it.lam)}</td><td>${it.submitted?fd(it.submitted)+' '+ft(it.submitted):''}</td><td>${it.ql?`<span class="pill s-late">${esc(it.ql)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Không có báo cáo nào chờ duyệt.</td></tr>'}</tbody></table></div>`+daDuyetBox();
+  bindItems(el);bindDaDuyet(el);
 };
+/* Ca đã duyệt: báo cáo đã duyệt chuyển xuống đây để quản lý xem lại */
+const DD={rng:'7',ta:'',q:'',n:50};
+let DD_NT=null; // giờ duyệt cũ (trước khi web lưu duyetAt) lấy từ thông báo "… đã duyệt: …"
+const duyetTime=it=>{if(it.duyetAt)return it.duyetAt;if(!DD_NT){DD_NT={};(S.notif||[]).forEach(n=>{if(n.id&&n.at&&/ đã duyệt: /.test(n.text||'')&&(!DD_NT[n.id]||new Date(n.at)>new Date(DD_NT[n.id])))DD_NT[n.id]=n.at})}return DD_NT[it.id]||null};
+const duyetAtOf=it=>duyetTime(it)||it.submitted||it.date;
+const canSeeDuyet=(it,me=ME())=>it.type!=='truc'&&['Đã duyệt','Nộp muộn','Hoàn thành'].includes(st(it))&&(!!it.duyet||!!it.submitted)&&(isTop(me)||it.giao===me||it.duyet===me||(cmManage('cho-duyet',me)&&cmManageItem(it,me)));
+function daDuyetBox(){
+  DD_NT=null;
+  const all=allItems().filter(it=>canSeeDuyet(it));
+  const from=DD.rng==='all'?null:addD(day0(NOW),-(+DD.rng-1));
+  const q=DD.q.trim().toLowerCase();
+  const L=all.filter(it=>(!from||new Date(duyetAtOf(it))>=from)&&(!DD.ta||it.lam===DD.ta)&&(!q||(titleOf(it)+' '+(it.lam||'')).toLowerCase().includes(q)))
+    .sort((a,b)=>new Date(duyetAtOf(b))-new Date(duyetAtOf(a)));
+  const tas=[...new Set(all.map(it=>it.lam).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const tm=d=>d?fd(new Date(d))+' '+ft(new Date(d)):'';
+  const rows=L.slice(0,DD.n).map(it=>{const s=st(it);return `<tr class="click" data-it="${it.id}"><td><b>${esc(titleOf(it))}</b></td><td>${TYPE_NAME[it.type]||''}</td><td>${esc(it.lam||'')}</td><td>${tm(it.submitted)}</td><td>${duyetTime(it)?tm(duyetTime(it)):'<span class="muted">—</span>'}</td><td>${it.duyet?esc(short(it.duyet)):'<span class="muted">—</span>'}</td><td><span class="pill s-${KIND[s]||'ok'}">${esc(s)}</span></td></tr>`}).join('');
+  return `<h2 style="margin:22px 0 4px">✓ Ca đã duyệt <span class="muted" style="font-size:14px;font-weight:500">(${L.length})</span></h2>
+  <p class="muted" style="margin:0 0 10px">Báo cáo bạn (hoặc người khác trong phạm vi của bạn) đã duyệt – bấm vào dòng để xem lại báo cáo. Mới duyệt lên đầu.</p>
+  <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="seg" role="group" aria-label="Khoảng thời gian">${[['1','Hôm nay'],['7','7 ngày'],['30','30 ngày'],['all','Tất cả']].map(([v,t])=>`<button class="${DD.rng===v?'on':''}" data-ddr="${v}">${t}</button>`).join('')}</div>
+  <select class="f" id="dd_ta" style="width:auto;min-width:180px"><option value="">Tất cả trợ giảng</option>${tas.map(t=>`<option ${DD.ta===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
+  <input class="f" id="dd_q" placeholder="Tìm tên lớp, học sinh, trợ giảng…" value="${esc(DD.q)}" style="width:auto;min-width:220px"></div>
+  <div class="card tw"><table><thead><tr><th>Công việc</th><th>Loại</th><th>Trợ giảng</th><th>Nộp lúc</th><th>Duyệt lúc</th><th>Người duyệt</th><th>Kết quả</th></tr></thead><tbody>
+  ${rows||'<tr><td colspan="7" class="muted">Chưa có ca nào đã duyệt trong khoảng này.</td></tr>'}</tbody></table>
+  ${L.length>DD.n?`<div style="padding:10px;text-align:center"><button class="btn sm" id="dd_more">Xem thêm (${L.length-DD.n} ca nữa)</button></div>`:''}</div>`;
+}
+function bindDaDuyet(el){
+  el.querySelectorAll('[data-ddr]').forEach(b=>b.onclick=()=>{DD.rng=b.dataset.ddr;DD.n=50;rerender()});
+  const ta=el.querySelector('#dd_ta');if(ta)ta.onchange=()=>{DD.ta=ta.value;DD.n=50;rerender()};
+  const q=el.querySelector('#dd_q');if(q)q.onchange=()=>{DD.q=q.value;DD.n=50;rerender()};
+  const m=el.querySelector('#dd_more');if(m)m.onclick=()=>{DD.n+=50;rerender()};
+}
 
 
 /* ---------- ĐỒNG BỘ GOOGLE SHEET (qua kết nối Google Drive) ---------- */
@@ -1354,7 +1385,7 @@ function bindActions(it,collect,{zaloText}={}){
     notify(to,`${ME()} đã hoàn tác nộp ${titleOf(it)} để sửa`,it,{demoInbox:true});
     schedulePersistSafe();closeMd();rerender();toast('Đã hoàn tác nộp');
   };
-  if($('#dy'))$('#dy').onclick=()=>{collect&&isMgr()&&collect();it.state=reportLateOf(it)?'Nộp muộn':'Đã duyệt';it.duyet=ME();if(it.type==='soande')S.deDone[`${it.row}|${it.bo}`]=true;notify(it.lam,`${short(ME())} đã duyệt: ${titleOf(it)}.`,it);closeMd();rerender();toast(it.type==='truc'?'Đã duyệt – có thể sao chép gửi Zalo':'Đã duyệt báo cáo')};
+  if($('#dy'))$('#dy').onclick=()=>{collect&&isMgr()&&collect();it.state=reportLateOf(it)?'Nộp muộn':'Đã duyệt';it.duyet=ME();it.duyetAt=new Date(NOW);if(it.type==='soande')S.deDone[`${it.row}|${it.bo}`]=true;notify(it.lam,`${short(ME())} đã duyệt: ${titleOf(it)}.`,it);closeMd();rerender();toast(it.type==='truc'?'Đã duyệt – có thể sao chép gửi Zalo':'Đã duyệt báo cáo')};
   if($('#tl'))$('#tl').onclick=()=>{const g=$('#gy').value.trim();if(!g){$('#gy').focus();$('#gy').style.borderColor='var(--bad)';$('#gy').placeholder='Nhập góp ý trước khi trả lại';return}it.state='Bị trả lại';it.gopy=g;notify(it.lam,`${short(ME())} trả lại: ${titleOf(it)} – ${g}`,it);closeMd();rerender();toast('Đã trả lại cho '+it.lam)};
   if($('#zl'))$('#zl').onclick=()=>{const t=zaloText();(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>toast('Đã sao chép – dán vào nhóm Zalo phụ huynh'),()=>{$('#md').insertAdjacentHTML('beforeend','<textarea class="f" rows="6" readonly>'+esc(t)+'</textarea><div class="muted">Trình duyệt chặn sao chép tự động – bôi đen đoạn trên để copy.</div>')})};
 }
@@ -3494,7 +3525,7 @@ function cmCellModal(b,l){
     cmNotify(cmReviewTo(b.lam),x,b,`${b.lam} đã nộp ${l} – `,'. Chờ nhận xét.');closeMd();rerender();toast('Đã nộp – chờ nhận xét')};
   if($('#cs_gs'))$('#cs_gs').onclick=()=>{const t=$('#cs_g').value.trim();if(!t){toast('Nhập nội dung góp ý');return}(x.gopyList??=[]).push({by:me,at:new Date(NOW),text:t});
     cmNotify(own?cmReviewTo(b.lam):b.lam,x,b,`${short(me)} góp ý ${l} – `,`: “${t.slice(0,60)}”`);cmCellModal(b,l);rerender()};
-  if($('#cs_done'))$('#cs_done').onclick=()=>{const t=$('#cs_g')?.value.trim();if(t)(x.gopyList??=[]).push({by:me,at:new Date(NOW),text:t});x.state='Hoàn thành';x.duyet=me;
+  if($('#cs_done'))$('#cs_done').onclick=()=>{const t=$('#cs_g')?.value.trim();if(t)(x.gopyList??=[]).push({by:me,at:new Date(NOW),text:t});x.state='Hoàn thành';x.duyet=me;x.duyetAt=new Date(NOW);
     cmNotify(b.lam,x,b,`${short(me)} đã chuyển ${l} – `,' sang Hoàn thành.');closeMd();rerender();toast('Đã chuyển sang Hoàn thành')};
   if($('#cs_undo'))$('#cs_undo').onclick=()=>{x.state='Chờ duyệt';closeMd();rerender()};
   $$('[data-gdel]').forEach(e=>e.onclick=()=>{x.gopyList.splice(+e.dataset.gdel,1);cmCellModal(b,l);rerender()});
