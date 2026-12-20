@@ -3609,7 +3609,7 @@ const CA3=[['Sáng','00:00','12:00','s','trước 12h'],['Chiều','12:00','18:0
 const caOf=bd=>!bd?'s':bd<'12:00'?'s':bd<'18:00'?'c':'t';
 const CA_ICO={s:'☀️',c:'🌤️',t:'🌙'};
 function lvCaList(){try{return localStorage.getItem('vlsn-lv-ca')==='3'?CA3:CA7}catch(e){return CA7}}
-function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i class="ca-s"></i>Sáng</span><span class="lvcaleg"><i class="ca-c"></i>Chiều</span><span class="lvcaleg"><i class="ca-t"></i>Tối</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
+function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i class="ca-s"></i>Sáng</span><span class="lvcaleg"><i class="ca-c"></i>Chiều</span><span class="lvcaleg"><i class="ca-t"></i>Tối</span><span class="lvcaleg"><i style="background:#FFC98A"></i>Có việc</span><span class="lvcaleg"><i style="background:#D9CFFF"></i>Đứng lớp</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
 function lvRows(days,P){
   const CA=lvCaList(),me=ME();
   return days.map(d=>{
@@ -15334,22 +15334,23 @@ function soAttendanceDate(so,i){
     .lvt .dy.today{background:#F1FBEA}
     .lvt th.dy{vertical-align:top;padding-top:10px}.lvt .lvdw{position:sticky;top:64px}
     .lvt .lvcn{display:block;font-weight:800;text-transform:uppercase;font-size:11.5px;letter-spacing:.02em}.lvt .lvct{display:block;font-weight:500;font-size:10px;opacity:.8}
-    .lvt tr.ca-s td{background:var(--ca-s)}.lvt tr.ca-s .stk2{background:var(--ca-s2);color:var(--ca-s3)}
-    .lvt tr.ca-c td{background:var(--ca-c)}.lvt tr.ca-c .stk2{background:var(--ca-c2);color:var(--ca-c3)}
-    .lvt tr.ca-t td{background:var(--ca-t)}.lvt tr.ca-t .stk2{background:var(--ca-t2);color:var(--ca-t3)}
-    .lvt td.mx{background:#fff!important}
+    .lvt tr.ca-s .stk2{background:var(--ca-s2);color:var(--ca-s3)}.lvt tr.ca-c .stk2{background:var(--ca-c2);color:var(--ca-c3)}.lvt tr.ca-t .stk2{background:var(--ca-t2);color:var(--ca-t3)}
+    /* Phương án C (20/12, thầy chọn): tô ô giống sheet – ô rảnh tô màu ca, ô có việc tô cam, đứng lớp tô tím, ô trống để trắng */
+    .lvt td{background:#fff;border-color:#C3CAD4;text-align:center;vertical-align:middle;height:36px}
+    .lvt tr.ca-s td:has(.fs.free){background:#C9E7B3}
+    .lvt tr.ca-c td:has(.fs.free){background:#C3D6F7}
+    .lvt tr.ca-t td:has(.fs.free){background:#FBE7A1}
+    .lvt tr.ca-s td:has(.fs.busy),.lvt tr.ca-c td:has(.fs.busy),.lvt tr.ca-t td:has(.fs.busy){background:#FFC98A}
+    .lvt tr.ca-s td:has(.fs.busy.day),.lvt tr.ca-c td:has(.fs.busy.day),.lvt tr.ca-t td:has(.fs.busy.day){background:#D9CFFF}
     .lvt td:has(.fs.busy) .frSlot[data-fr-busy-slot]{display:none}
-    .lvt td{height:36px}.lvt td.mg{vertical-align:middle}
     .lvt td.me{box-shadow:inset 2px 0 0 #E0B400,inset -2px 0 0 #E0B400}
-    .lvt tr.bend td,.lvt tr.bend th.stk2{border-bottom:1.5px solid #9aa4b2}
-    .lvt tr.eod td,.lvt tr.eod th{border-bottom:3px solid #1f2937}
-    .lvt .fs{font-size:12px;border:1px solid #0000001f;box-shadow:0 1px 1px #0000000d;padding:4px 7px}
-    .lvt .fs.free,.lvt .fs.frOffline{background:#fff;color:#1E4D12;border-left:4px solid #3FA34D}
-    .lvt .fs.frOnline{background:#fff;color:#153d70;border-left:4px solid #3B82F6}
-    .lvt .fs.frLegacy{background:#fff;color:#374151;border-left:4px solid #9CA3AF}
-    .lvt .fs.busy{background:#FFDDB3;color:#6B3500;border-left:4px solid #F08C00}
-    .lvt .fs.busy.day{background:#E5DEFF;color:#3B2A8C;border-left:4px solid #7C5CE0}
-    .lvt .fs small{font-size:10px;font-weight:600;opacity:.75}
+    .lvt tr.bend td,.lvt tr.bend th.stk2{border-bottom:1.5px solid #6b7280}
+    .lvt tr.eod td,.lvt tr.eod th{border-bottom:3px solid #111827}
+    .lvt .fs{background:transparent!important;border:0!important;box-shadow:none!important;outline-offset:-2px;align-items:center;justify-content:center;text-align:center;font-size:12.5px;color:#1f2937!important;padding:2px;margin:1px 0}
+    .lvt .fs.busy.out{outline:1.5px dashed var(--bad)}
+    .lvt .fs small{display:none}
+    .lvt .fs .fadd{opacity:0;margin-left:6px}.lvt td:hover .fadd,.lvt .fadd:focus-visible{opacity:1}
+    @media(hover:none){.lvt .fs .fadd{opacity:.85}}
     .lvme tr.lvr-s td{background:var(--ca-s)}.lvme tr.lvr-s th.lvb{background:var(--ca-s2);color:var(--ca-s3)}
     .lvme tr.lvr-c td{background:var(--ca-c)}.lvme tr.lvr-c th.lvb{background:var(--ca-c2);color:var(--ca-c3)}
     .lvme tr.lvr-t td{background:var(--ca-t)}.lvme tr.lvr-t th.lvb{background:var(--ca-t2);color:var(--ca-t3)}
