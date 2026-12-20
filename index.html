@@ -2314,12 +2314,18 @@ function memberModal(name){
       return `<label class="att ${lock?'dis':''}" title="${lock?'Gia sư cần cấp 2 trở lên':D.has(k)?'Mặc định theo cấp độ':'Thêm ngoài mặc định'}"><input type="checkbox" data-jb="${k}" ${on?'checked':''} ${lock?'disabled':''}><span>${t}${D.has(k)?'':' <i class="muted" style="font-size:10.5px">+</i>'}</span></label>`}).join('');
     $$('[data-jb]').forEach(c=>c.onchange=()=>{const k=c.dataset.jb,d=new Set(jobDef(+($('#u_lv').value||0))).has(k);JB.on.delete(k);JB.off.delete(k);if(c.checked&&!d)JB.on.add(k);if(!c.checked&&d)JB.off.add(k)})};
   drawJb();$('#u_lv').addEventListener('change',drawJb);
+  // (20/12) "Khối được gia sư" và quyền Gia sư tự khớp: tích ≥1 khối ⇒ bật Gia sư; bỏ hết ⇒ tắt; bật/tắt Gia sư tay ⇒ tích/bỏ hết các khối
+  {const gsBox=$('#u_gs'),jbBox=$('#u_jb');const setGs=on=>{JB.on.delete('giasu');JB.off.delete('giasu');if(on)JB.on.add('giasu')};
+   if(gsBox)gsBox.addEventListener('change',()=>{setGs(!!gsBox.querySelector('input:checked'));drawJb()});
+   if(jbBox)jbBox.addEventListener('change',e=>{const c=e.target;if(!gsBox||c?.dataset?.jb!=='giasu')return;gsBox.querySelectorAll('input').forEach(i=>i.checked=c.checked)});
+   $('#u_lv').addEventListener('change',()=>{if(+($('#u_lv').value||0)<2&&gsBox)gsBox.querySelectorAll('input').forEach(i=>i.checked=false)})}
   $('#x').onclick=closeMd;
   $('#ok').onclick=()=>{const ten=$('#u_ten').value.trim(),vt=vtSel(),em=$('#u_em').value.trim();
     const err=cm&&(!cmManage('thanhvien')||(name&&!cmEditablePerson(name))||vt.some(v=>!S.roles.some(r=>r.ten===v&&cmAssignable(r))))?'Chức vụ ngoài phạm vi phòng chuyên môn':!ten?'Nhập họ và tên':!vt.length?'Chọn ít nhất một chức vụ':em&&!/^\S+@\S+\.\S+$/.test(em)?'Email chưa đúng':(!name||name!==ten)&&byName[ten]?'Đã có thành viên trùng tên':'';
     if(err){$('#u_err').textContent=err;return}
     const fromIso=v=>v?v.split('-').reverse().join('/'):'';
     const o={ten,vt:[...S.roles.map(r=>r.ten).filter(r=>vt.includes(r)||(r==='Nhà phát triển'&&!isDev()&&(s.vt||[]).includes(r))),...(s.vt||[]).filter(v=>!S.roles.some(r=>r.ten===v))],ns:fromIso($('#u_ns').value),sdt:$('#u_sdt').value.replace(/\s/g,''),email:em,batdau:fromIso($('#u_bd').value),dandat:vt.includes('Trợ giảng')?$('#u_dd').value:'',cap:vt.includes('Trợ giảng')?($('#u_lv')?.value??s.cap):'',khoiKem:vt.includes('Trợ giảng')?($('#u_kk')?.value.trim()??s.khoiKem??''):'',khoiGiaSu:vt.includes('Trợ giảng')?($('#u_gs')?[...document.querySelectorAll('#u_gs input:checked')].map(i=>i.value):(s.khoiGiaSu||[])):[],jobOn:vt.includes('Trợ giảng')?[...JB.on]:[],jobOff:vt.includes('Trợ giảng')?[...JB.off]:[],tt:$('#u_tt').value,uq:vt.includes('Chủ tịch')?UQ.filter(x=>x!==ten):[]};
+    if(o.khoiKem&&kkToks(o.khoiKem).length){const g=o.khoiGiaSu.length>0&&+(o.cap||0)>=2;o.jobOn=o.jobOn.filter(k=>k!=='giasu');o.jobOff=o.jobOff.filter(k=>k!=='giasu');if(g)o.jobOn.push('giasu');else o.khoiGiaSu=[]}
     if(cm){o.phong='CM';o.uq=s.uq||[];o.vt.push(...s.vt.filter(v=>!o.vt.includes(v)&&!S.roles.some(r=>r.ten===v&&cmAssignable(r))))}
     const perm=cm?{...up}:{};if(!cm)$$('.up-sel').forEach(x=>{if(x.value)perm[x.dataset.m]=x.value});
     if(name){Object.assign(byName[name],o);if(name!==ten){STAFF.forEach(x=>{if(x.dandat===name)x.dandat=ten;if(Array.isArray(x.uq))x.uq=x.uq.map(t=>t===name?ten:t)});allItems().forEach(it=>{if(it.lam===name)it.lam=ten;if(it.giao===name)it.giao=ten});delete S.userPerm[name]}}
