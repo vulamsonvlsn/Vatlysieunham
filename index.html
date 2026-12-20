@@ -15438,7 +15438,9 @@ function soAttendanceDate(so,i){
     .lvx-s .lvxtag{color:var(--ca-s3)}.lvx-c .lvxtag{color:var(--ca-c3)}.lvx-t .lvxtag{color:var(--ca-t3)}
     /* (20/12) chế độ Gọn: ô nhỏ 1 dòng để nhìn tổng thể cả tuần; Chi tiết = như cũ */
     .lvt.gon{font-size:11px}
-    .lvt.gon th,.lvt.gon td{min-width:92px}
+    .lvt.gon{width:auto!important;table-layout:auto}
+    .lvt.gon th,.lvt.gon td{min-width:98px;width:98px;max-width:98px}
+    .lvt.gon td{overflow:hidden}.lvt.gon .fs{justify-content:safe center;font-size:10.5px;letter-spacing:-.01em}.lvt.gon .fs.free{gap:2px}
     .lvt.gon thead th{font-size:11.5px;padding:4px 3px;line-height:1.2}.lvt.gon thead .lvkk{font-size:10.5px;margin-top:1px}
     .lvt.gon .stk{min-width:52px;width:52px;padding:2px}.lvt.gon .stk2{left:52px;min-width:50px;width:50px;padding:0 2px}
     .lvt.gon th.dy{padding-top:4px}.lvt.gon .lvd{font-size:12px}.lvt.gon .lvdd{font-size:11px}.lvt.gon .lvtd{font-size:9.5px;padding:0 5px;margin-top:2px}
@@ -15448,6 +15450,7 @@ function soAttendanceDate(so,i){
     .lvt.gon .fs.busy{display:grid;grid-template-columns:auto 1fr auto;column-gap:3px;align-items:center;text-align:left;width:100%;font-weight:700}
     .lvt.gon .fs.busy>span:not(.lvnd){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:10.5px;opacity:1}
     .lvt.gon .fs.busy[data-fr-mode]::after{grid-column:3;grid-row:1}
+    .lvt.gon .fs.busy:has(.lvnd)>span:not(.lvnd){display:none}.lvt.gon .fs.busy:not(:has(.lvnd))>span{grid-column:1/-1;grid-row:2}
     .lvt.gon .fs .lvnd{grid-column:1/-1;display:block;-webkit-line-clamp:unset;white-space:nowrap;text-overflow:ellipsis;font-size:10.5px;line-height:1.25}
     .lvt.gon .fs small,.lvt.gon .fs.busy[data-fr-mode]::after{font-size:9px;padding:0 3px;letter-spacing:.02em}
     .lvt.gon .fs.busy[data-fr-mode="Online"]::after{content:'ON'}.lvt.gon .fs.busy[data-fr-mode="Offline"]::after{content:'OFF'}
