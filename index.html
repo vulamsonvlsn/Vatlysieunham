@@ -18542,11 +18542,52 @@ try{rerender()}catch(e){}
     (isQL() && (has(ME(), 'Nhân sự quản lý') || vtOf(ME()).includes('Quản lý')));
   const shortDate = date => p2(date.getDate()) + '/' + p2(date.getMonth() + 1);
 
-  function columns(so, students) {
+  // Chữ IN HOA toàn bộ (thường gõ trên Sheet / lộ trình) → chữ thường, viết hoa đầu câu, giữ BTVN, KT, P1…
+  const keepUpper = new Set(['BTVN', 'BT', 'KT', 'THPT', 'THCS', 'ĐGNL', 'ONL', 'TN', 'TL', 'LT']);
+  function niceName(value) {
+    let t = String(value ?? '').replace(/\r/g, '').replace(/:[ \t]*\n\s*/g, ': ')
+      .replace(/\s*\n+\s*/g, ' · ').replace(/[ \t]+/g, ' ').trim();
+    // Nhãn "BTVN" đã có trên ảnh → bỏ tiền tố "BTVN (ngày 12/12/2026):" ở đầu nội dung
+    t = t.replace(/^BTVN\b\s*(ngày\s*[\d/.-]+)?\s*[:\-–]?\s*/i, '') || t;
+    if (!t) return '';
+    const letters = t.replace(/[^\p{L}]/gu, '');
+    if (letters.length > 6 && letters === letters.toLocaleUpperCase('vi') && letters !== letters.toLocaleLowerCase('vi')) {
+      t = t.split(' ').map(w => {
+        const bare = w.replace(/[^\p{L}\d]/gu, '');
+        return keepUpper.has(bare) || /\d/.test(bare) ? w : w.toLocaleLowerCase('vi');
+      }).join(' ');
+    }
+    return t.replace(/(^|[.!?–:·]\s*)(\p{Ll})/gu, (_, a, b) => a + b.toLocaleUpperCase('vi'));
+  }
+  const circled = i => '①②③④⑤'[i] || String(i + 1);
+  // Buổi "Chữa bài tập (15P)" kiểm tra phần lý thuyết học ngay trước đó trong cùng bài → hiện tên phần đó cho phụ huynh
+  function testName(cls, plan) {
+    const it = plan.it;
+    if (/CHỮA\s*BÀI\s*TẬP|^\s*\(?\d+\s*P\)?\s*$/i.test(it.nd || '')) {
+      const items = ltPlan(cls.ten)?.items || [];
+      for (let j = plan.i - 1; j >= 0 && items[j]?.bai === it.bai; j--) {
+        const prev = items[j];
+        if (!prev.kt && !prev.skip && prev.nd && !/CHỮA\s*BÀI\s*TẬP|ÔN\s*TẬP/i.test(prev.nd)) {
+          return /^(LÝ THUYẾT|CÔNG THỨC)$/i.test(prev.nd) ? it.bai : it.bai + ' – ' + prev.nd;
+        }
+      }
+    }
+    return ltTxt([it]);
+  }
+
+  function columns(so, students, cls) {
     const days = (so.days || []).map((_, i) => soDayDate(so, i));
+    // Bài KT theo lộ trình của lớp: ngày + tên bài lấy giống tiêu đề cột trong sổ
+    let tests = [];
+    try {
+      tests = cls ? ltSched(cls).filter(x => x.it.kt && x.d && voMonth(x.d) === (so.mk || S.month)).sort((a, b) => a.d - b.d) : [];
+    } catch (e) { tests = []; }
+    const planned = {bt: [], k15: tests.filter(x => x.it.kt === '15P'), k50: tests.filter(x => x.it.kt === 'KT')};
     return [['bt', 5, 'BTVN'], ['k15', 4, '15p'], ['k50', 1, '50p']].flatMap(([kind, count, label]) =>
       Array.from({length: count}, (_, i) => {
-        const raw = so[kind + 'Ng']?.[i];
+        const plan = planned[kind][i];
+        const raw = plan ? iso(plan.d) : so[kind + 'Ng']?.[i];
+        const name = niceName(plan ? testName(cls, plan) : so[kind + 'Nd']?.[i]);
         const date = raw ? new Date(raw + 'T00:00:00') : null;
         const time = +date || 0;
         const day = time ? shortDate(date) : '';
@@ -18560,7 +18601,7 @@ try{rerender()}catch(e){}
           if (!time || !d) return best;
           return best < 0 || Math.abs(d - time) < Math.abs(days[best] - time) ? j : best;
         }, -1);
-        return {kind, i, label, day, time, value, score, hasScore, nearest, visible: !!raw || hasScore};
+        return {kind, i, label, day, time, name, value, score, hasScore, nearest, visible: !!raw || hasScore};
       }).filter(col => col.visible));
   }
 
@@ -18610,10 +18651,13 @@ try{rerender()}catch(e){}
       return lines;
     }
     function remark(st, group, noData) {
+      // Nhiều cột cùng loại → ghi ①② trước nhận xét để phụ huynh biết nhận xét của bài nào
       const value = group.cols.flatMap(col => {
         const cell = col.value(st);
-        return [cell.nx, cell.nxl].map(note => String(note ?? '').trim()).filter(Boolean);
-      }).join(' · ');
+        const notes = [cell.nx, cell.nxl].map(note => String(note ?? '').trim()).filter(Boolean);
+        const tag = group.cols.length > 1 ? mark(col).trim() || (col.kind === 'k50' ? '(50p)' : '(15p)') : '';
+        return notes.length && tag ? [tag + ' ' + notes.join(' · ')] : notes;
+      }).join('  ');
       if (value) return {value, muted: false};
       const absent = group.cols.some(col => ['v', 'p'].includes(st.att?.[col.nearest]));
       return {value: absent || noData ? 'Vắng' : '—', muted: true};
@@ -18630,6 +18674,9 @@ try{rerender()}catch(e){}
       edge = noteX + noteWidth;
       return {...group, x, noteX, end: edge};
     });
+    const picked = layout.flatMap(group => group.cols);
+    const kindCount = kind => picked.filter(col => col.kind === kind).length;
+    const mark = col => kindCount(col.kind) > 1 ? ' ' + circled(picked.filter(c => c.kind === col.kind).indexOf(col)) : '';
     const rows = students.map(st => {
       font(18, 700);
       const name = wrap(fullHS(st), nameWidth - 20);
@@ -18646,7 +18693,33 @@ try{rerender()}catch(e){}
       return {st, name, notes, height};
     });
 
-    const bodyY = 291;
+    // Khung "nội dung": mỗi cột đã chọn một dòng – nhãn, ngày, tên bài BTVN / bài kiểm tra
+    const tagOf = col => (col.kind === 'bt' ? 'BTVN' : col.kind === 'k15' ? 'KT 15 phút' : 'KT 50 phút') + mark(col);
+    const dateOf = col => col.day ? (col.kind === 'bt' ? 'Nộp ' : 'Ngày ') + col.day : 'Chưa ghi ngày';
+    font(15, 800);
+    const tagWidth = Math.max(...picked.map(col => ctx.measureText(tagOf(col)).width)) + 22;
+    font(16, 700);
+    const dateWidth = Math.max(...picked.map(col => ctx.measureText(dateOf(col)).width)) + 14;
+    const nameX = margin + tagWidth + 12 + dateWidth;
+    const nameWidth2 = width - margin - nameX;
+    const infoTop = 160, lineH = 23;
+    let infoY = infoTop + 12;
+    const info = picked.map(col => {
+      font(17, col.name ? 600 : 400, col.name ? 'normal' : 'italic');
+      let lines = col.name ? wrap(col.name, nameWidth2) : ['(chưa ghi tên bài)'];
+      if (lines.length > 2) {
+        lines = lines.slice(0, 2);
+        while (lines[1] && ctx.measureText(lines[1] + '…').width > nameWidth2) lines[1] = lines[1].slice(0, -1);
+        lines[1] = lines[1].trimEnd() + '…';
+      }
+      const h = Math.max(34, lines.length * lineH + 11);
+      const item = {col, lines, y: infoY, h};
+      infoY += h + 6;
+      return item;
+    });
+    const infoBottom = infoY + 6;
+    const T = infoBottom + 12;
+    const bodyY = T + 70;
     const bottom = bodyY + rows.reduce((sum, row) => sum + row.height, 0);
     canvas.width = width * 2;
     canvas.height = (bottom + 68) * 2;
@@ -18671,44 +18744,36 @@ try{rerender()}catch(e){}
     font(16);
     if (book.campus) text(book.campus, width - margin, 82, '#fff', 'right', 390);
 
-    fill(0, 160, width, 49, '#e8f5ec');
-    fill(0, 208, width, 2, green);
-    const summary = [
-      ['bt', 'BTVN: thu ngày '], ['k15', 'KT 15 phút: ngày '], ['k50', 'KT 50 phút: ngày ']
-    ].flatMap(([kind, label]) => {
-      const selected = groups.flatMap(group => group.cols).filter(col => col.kind === kind);
-      return selected.length ? [[label, [...new Set(selected.map(col => col.day || '—'))].join(', ')]] : [];
-    });
-    let summaryX = margin;
-    font(16, 600);
-    const summaryWidth = summary.map(parts => ctx.measureText(parts.join('')).width);
-    const shrink = Math.min(1, gridWidth / (summaryWidth.reduce((sum, w) => sum + w, 0) + 24 * (summary.length - 1)));
-    ctx.save();
-    ctx.scale(shrink, 1);
-    summary.forEach(([label, dates], i) => {
-      if (i) text('·', summaryX - 12, 185, dark, 'center');
-      text(label, summaryX, 185);
-      text(dates, summaryX + ctx.measureText(label).width, 185, dark);
-      summaryX += summaryWidth[i] + 24;
-    });
-    ctx.restore();
-
-    fill(margin, 221, gridWidth, bodyY - 221, '#edf7f0');
-    font(17, 700);
-    text('Học sinh', margin + numberWidth + 10, 255, dark);
-    layout.forEach(group => {
-      fill(group.x, 221, group.end - group.x, 31, green);
+    fill(0, infoTop, width, infoBottom - infoTop, '#e8f5ec');
+    fill(0, infoBottom - 2, width, 2, green);
+    info.forEach(({col, lines, y, h}) => {
+      const mid = y + h / 2;
+      const bt = col.kind === 'bt';
+      rounded(margin, mid - 14, tagWidth, 28, bt ? green : '#0f5f8c');
+      font(15, 800);
+      text(tagOf(col), margin + tagWidth / 2, mid + 1, '#fff', 'center');
       font(16, 700);
-      text(group.title, (group.x + group.end) / 2, 237, '#fff', 'center', group.end - group.x - 12);
+      text(dateOf(col), margin + tagWidth + 12, mid, col.day ? dark : gray);
+      font(17, col.name ? 600 : 400, col.name ? 'normal' : 'italic');
+      lines.forEach((line, i) => text(line, nameX, mid + lineH * (i - (lines.length - 1) / 2), col.name ? ink : gray, 'left', nameWidth2));
+    });
+
+    fill(margin, T, gridWidth, bodyY - T, '#edf7f0');
+    font(17, 700);
+    text('Học sinh', margin + numberWidth + 10, T + 34, dark);
+    layout.forEach(group => {
+      fill(group.x, T, group.end - group.x, 31, group.cols[0].kind === 'bt' ? green : '#0f5f8c');
+      font(16, 700);
+      text(group.title, (group.x + group.end) / 2, T + 16, '#fff', 'center', group.end - group.x - 12);
       group.cols.forEach((col, i) => {
         const x = group.x + scoreWidth * (i + .5);
         font(14, 700);
-        text(col.kind === 'bt' ? '% làm' : col.label.replace('p', ' phút'), x, 264, dark, 'center');
+        text((col.kind === 'bt' ? '% làm' : col.label.replace('p', ' phút')), x, T + 43, dark, 'center', scoreWidth - 4);
         font(12);
-        text(col.day || '—', x, 281, dark, 'center');
+        text((mark(col) ? mark(col).trim() + ' ' : '') + (col.day || '—'), x, T + 60, dark, 'center', scoreWidth - 4);
       });
       font(15, 700);
-      text('Nhận xét', group.noteX + 10, 271, dark);
+      text('Nhận xét', group.noteX + 10, T + 50, dark);
     });
 
     let y = bodyY;
@@ -18740,7 +18805,7 @@ try{rerender()}catch(e){}
       });
       y += height;
     });
-    layout.forEach(group => fill(group.x, 221, 1, bottom - 221, '#b9d4c3'));
+    layout.forEach(group => fill(group.x, T, 1, bottom - T, '#b9d4c3'));
     fill(margin, bottom, gridWidth, 1, '#b9d4c3');
     let legendX = margin;
     font(15);
@@ -18802,7 +18867,9 @@ try{rerender()}catch(e){}
     // Học sinh chưa vào lớp (chưa được điểm danh buổi nào) thì chưa đưa vào ảnh.
     const joined = st => (st.att || []).some(x => x && x !== 'new');
     const students = stCT(so).filter(st => !former.has(st.id) && joined(st));
-    const cols = columns(so, students);
+    const cls = soCls().find(c => c.ten === name);
+    const cols = columns(so, students, cls);
+    const customNames = {};
     const definitions = [
       {name: 'BTVN', title: 'BÀI TẬP VỀ NHÀ', select: col => col.kind === 'bt'},
       {name: 'Bài kiểm tra', title: 'ĐIỂM KIỂM TRA', select: col => col.kind !== 'bt'}
@@ -18813,10 +18880,11 @@ try{rerender()}catch(e){}
         const latest = options.filter(col => col.hasScore).sort((a, b) => b.time - a.time || cols.indexOf(b) - cols.indexOf(a))[0];
         return `<fieldset style="margin:8px 0;border:1px solid #b9d4c3;border-radius:8px">
           <legend>${group.name}</legend><div class="row" style="gap:8px 16px;flex-wrap:wrap">
-          ${options.map(col => `<label style="white-space:nowrap"><input type="checkbox" value="${cols.indexOf(col)}"
-            ${col === latest ? 'checked' : ''}> ${col.kind === 'bt' ? '' : col.label + ' · '}${col.day || 'Cột ' + (col.i + 1)}</label>`).join('') ||
+          ${options.map(col => `<label style="white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis" title="${esc(col.name)}"><input type="checkbox" value="${cols.indexOf(col)}"
+            ${col === latest ? 'checked' : ''}> ${col.kind === 'bt' ? '' : col.label + ' · '}${col.day || 'Cột ' + (col.i + 1)}${col.name ? ` <span class="muted">– ${esc(col.name.length > 40 ? col.name.slice(0, 40) + '…' : col.name)}</span>` : ''}</label>`).join('') ||
             '<span class="muted">Chưa có cột</span>'}</div></fieldset>`;
       }).join('')}</div>
+      <div data-akq-names style="margin:4px 0 8px"></div>
       <div class="row" data-akq-size style="gap:8px 16px;flex-wrap:wrap;margin:4px 0 2px;align-items:center">
         <b>Số học sinh mỗi ảnh:</b>
         ${presets.map(n => `<label style="white-space:nowrap"><input type="radio" name="akqSize" value="${n}" ${n === pageSize ? 'checked' : ''}> ${n} bạn</label>`).join('')}
@@ -18832,6 +18900,26 @@ try{rerender()}catch(e){}
     const modal = document.querySelector('#md');
     modal.classList.add('wide');
     const options = modal.querySelector('[data-akq-options]');
+    const namesBox = modal.querySelector('[data-akq-names]');
+    // Tên bài hiện trên ảnh: lấy sẵn từ sổ / lộ trình, sửa được ở đây (chỉ cho ảnh, không ghi vào sổ)
+    function renderNames() {
+      const selected = [...options.querySelectorAll('input:checked')].map(input => +input.value);
+      namesBox.innerHTML = selected.length ? `<b style="font-size:13px">Tên bài hiện trên ảnh</b>
+        <span class="muted" style="font-size:12px">· lấy từ sổ / lộ trình, sửa ở đây chỉ đổi trên ảnh</span>
+        ${selected.map(k => {
+          const col = cols[k], value = customNames[k] ?? col.name;
+          return `<label class="row" style="gap:8px;margin-top:4px;align-items:center;flex-wrap:nowrap">
+            <span style="flex:0 0 120px;font-size:13px;font-weight:600">${col.kind === 'bt' ? 'BTVN' : 'KT ' + col.label} · ${col.day || '—'}</span>
+            <input class="f" data-akq-name="${k}" style="flex:1;min-width:0" value="${esc(value)}" placeholder="Chưa có tên – gõ tên bài để hiện trên ảnh"></label>`;
+        }).join('')}` : '';
+    }
+    namesBox.oninput = e => {
+      const k = e.target.dataset.akqName;
+      if (k == null) return;
+      customNames[k] = niceName(e.target.value) === cols[k].name ? undefined : e.target.value.trim();
+      clearTimeout(namesBox.t);
+      namesBox.t = setTimeout(redraw, 350);
+    };
     const strip = modal.querySelector('[data-akq-preview]');
     const all = modal.querySelector('[data-akq-all]');
     const slug = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd')
@@ -18846,7 +18934,10 @@ try{rerender()}catch(e){}
     }
     async function redraw() {
       const current = ++revision;
-      const selected = [...options.querySelectorAll('input:checked')].map(input => cols[+input.value]);
+      const selected = [...options.querySelectorAll('input:checked')].map(input => {
+        const k = +input.value;
+        return customNames[k] == null ? cols[k] : {...cols[k], name: niceName(customNames[k])};
+      });
       images = [];
       updateDownload();
       const groups = definitions.map(group => ({...group, cols: selected.filter(group.select)})).filter(group => group.cols.length);
@@ -18890,7 +18981,7 @@ try{rerender()}catch(e){}
         console.warn('Ảnh kết quả', e);
       }
     }
-    options.onchange = redraw;
+    options.onchange = () => { renderNames(); redraw(); };
     const sizeBox = modal.querySelector('[data-akq-size]');
     const custom = sizeBox.querySelector('[data-akq-custom]');
     sizeBox.onchange = e => {
@@ -18908,6 +18999,7 @@ try{rerender()}catch(e){}
       redraw();
     };
     modal.querySelector('[data-akq-close]').onclick = closeMd;
+    renderNames();
     modal.querySelector('[data-akq-zalo]').onclick = openChat;
     all.onclick = async () => {
       const batch = images.slice();
