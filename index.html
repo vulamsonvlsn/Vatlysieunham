@@ -3603,6 +3603,25 @@ VIEWS['chi-tieu']=el=>{
 /* ================= LỊCH LÀM VIỆC (LỊCH RẢNH) ================= */
 S.free=[];
 const BUOI=[['Sáng','00:00','12:00'],['Chiều','12:00','18:00'],['Tối','18:00','24:00']];
+/* (20/12) Lịch làm việc: chia ca giống sheet (Sáng 1–2, Chiều 1–2, Tối 1–3), màu theo ca, gộp ô liền nhau giống nhau */
+const CA7=[['Sáng 1','00:00','10:00','s','8h–9h30'],['Sáng 2','10:00','12:00','s','10h–11h30'],['Chiều 1','12:00','16:00','c','14h–15h30'],['Chiều 2','16:00','18:00','c','16h–17h30'],['Tối 1','18:00','20:00','t','18h10–19h40'],['Tối 2','20:00','22:00','t','20h–21h30'],['Tối 3','22:00','24:00','t','22h–23h30']];
+const CA3=[['Sáng','00:00','12:00','s','trước 12h'],['Chiều','12:00','18:00','c','12h–18h'],['Tối','18:00','24:00','t','từ 18h']];
+const caOf=bd=>!bd?'s':bd<'12:00'?'s':bd<'18:00'?'c':'t';
+const CA_ICO={s:'☀️',c:'🌤️',t:'🌙'};
+function lvCaList(){try{return localStorage.getItem('vlsn-lv-ca')==='3'?CA3:CA7}catch(e){return CA7}}
+function lvCaBar(){const c7=lvCaList()===CA7;return `<div class="lvcabar"><span class="lvcaleg"><i class="ca-s"></i>Sáng</span><span class="lvcaleg"><i class="ca-c"></i>Chiều</span><span class="lvcaleg"><i class="ca-t"></i>Tối</span><div class="seg" role="group" aria-label="Kiểu chia ca"><button type="button" class="${c7?'on':''}" data-lvca="7">7 ca</button><button type="button" class="${c7?'':'on'}" data-lvca="3">3 buổi</button></div></div>`}
+function lvRows(days,P){
+  const CA=lvCaList(),me=ME();
+  return days.map(d=>{
+    const today=+d===+day0(NOW);
+    // ô của từng người theo từng ca; ô liền nhau giống hệt nhau (cùng việc / cùng khung rảnh) thì gộp lại như sheet
+    const cells=P.map(n=>CA.map(b=>cellH(n,d,b)));
+    const span=P.map(()=>CA.map(()=>1)),skip=P.map(()=>CA.map(()=>false));
+    cells.forEach((col,pi)=>{for(let i=0;i<CA.length;){let j=i+1;if(col[i])while(j<CA.length&&col[j]===col[i])j++;span[pi][i]=j-i;for(let k=i+1;k<j;k++)skip[pi][k]=true;i=j}});
+    return CA.map((b,bi)=>{const last=bi===CA.length-1,first=bi===0,bEnd=!last&&CA[bi+1][3]!==b[3];
+      return `<tr class="ca-${b[3]}${last?' eod':''}${bEnd?' bend':''}${today?' istoday':''}">${first?`<th class="stk dy${today?' today':''}" rowspan="${CA.length}"><div class="lvdw"><div class="lvd">${THU_FULL[thuOf(d)]}</div><div class="lvdd">${fd(d)}</div>${today?'<div class="lvtd">Hôm nay</div>':''}</div></th>`:''}<th class="stk2"><span class="lvcn">${b[0]}</span><span class="lvct">${b[4]}</span></th>${P.map((n,pi)=>{if(skip[pi][bi])return'';const sp=span[pi][bi],mixed=sp>1&&CA[bi+sp-1][3]!==b[3];
+        return `<td${sp>1?` rowspan="${sp}" class="mg${mixed?' mx':''}${n===me?' me':''}"`:n===me?' class="me"':''}>${cells[pi][bi]}</td>`}).join('')}</tr>`}).join('')}).join('');
+}
 const mon0=d=>{const x=day0(d);return addD(x,-((x.getDay()+6)%7))};
 const LV={w:mon0(NOW),f:'all',q:'',v:'me'};
 const ovl=(a,b,c,d)=>a<d&&c<b; // [a,b) giao [c,d)
@@ -3675,13 +3694,14 @@ VIEWS['lich-lam-viec']=el=>{
       return `<div class="fs ${busy.length?'busy':'free'}" ${lk&&!isTop()?'':`data-fe="${s.id}" role="button"`} title="${lk?'Đã có việc – không sửa được':'Bấm để sửa'}">${hm(s.bd)}–${hm(s.kt)}${s.lap?' <span class="muted" style="font-size:10.5px">↻</span>':''}${lk?' 🔒':''}${busy.map(it=>`<span class="tkn">${esc(lvLb(it))}</span>`).join('')}</div>`}).join('')||''}${timedTasks(me,d).filter(it=>it.bd>=b1&&it.bd<b2&&!slotsOn(me,d).some(s=>ovl(it.bd,it.kt,s.bd,s.kt))).map(it=>`<div class="fs busy ${it._gv?'day':'out'}" ${it.id?`data-it="${it.id}" role="button"`:''} title="${it._gv?'Lịch đứng lớp – tự lấy theo lịch lớp':'Việc ngoài giờ đăng ký rảnh'}">${hm(it.bd)}–${hm(it.kt)} <span class="tkn">${esc(lvLb(it))}</span></div>`).join('')}<button class="lvadd" data-fadd="${iso(d)}|${bn}" title="Thêm lịch rảnh ${bn.toLowerCase()} ${THU_FULL[thuOf(d)]} ${fd(d)}" aria-label="Thêm lịch rảnh ${bn} ${fd(d)}">＋</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="muted" style="font-size:12px;margin-top:6px">↻ lặp lại hằng tuần · 🔒 khung đã có việc được giao, không sửa/xóa được (cần quản trị cấp cao) ${has(me,'Giáo viên')?'· <span class="fs busy day" style="display:inline;padding:1px 6px">Đứng lớp</span> tự lấy theo lịch lớp bạn dạy.':''}</div></div>`:'';
   el.innerHTML=head('Lịch làm việc',mgr?'Lịch rảnh của toàn bộ trợ giảng và giáo viên theo tuần. Ô xanh: rảnh – bấm ＋ để giao việc ngay trong khung đó. Ô cam: đã có việc.':'Điền lịch rảnh của bạn theo giờ trong ngày. Quản lý chỉ giao việc trong giờ bạn đã đăng ký rảnh.',nav)+(mine?`<div class="seg big" role="group" style="margin-bottom:12px">${[['me','Lịch rảnh của tôi'],['all','Lịch rảnh mọi người']].map(([k,t])=>`<button class="${LV.v===k?'on':''}" data-lv="${k}">${t}</button>`).join('')}</div>`:'')+(mine&&LV.v==='me'?my:'')+
-   `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>
+   `<div ${mine&&LV.v==='me'?'hidden':''}><div class="card" style="padding:0"><div class="row" style="padding:12px 14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Lịch rảnh của mọi người</h2>${lvCaBar()}
      <div class="row" style="gap:8px"><div class="seg" role="group">${[['all','Tất cả'],['ta','Trợ giảng'],['gv','Giáo viên'],['ql','Quản lý']].map(([k,t])=>`<button class="${LV.f===k?'on':''}" data-lf="${k}">${t}</button>`).join('')}</div><input class="f" id="lvq" placeholder="Tìm tên…" value="${esc(LV.q)}" style="width:150px">${isTop()?'<button class="btn sm" id="frAdd2">＋ Thêm lịch rảnh cho…</button>':''}</div></div>
     <div class="lvw"><table class="lvt"><thead><tr><th class="stk" colspan="2">Ngày / buổi</th>${P.map(n=>`<th class="${n===me?'me':''}">${esc(short(n))}${has(n,'Quản lý')?'<div class="muted" style="font-weight:500;font-size:10.5px">QL</div>':has(n,'Giáo viên')&&!has(n,'Trợ giảng')?'<div class="muted" style="font-weight:500;font-size:10.5px">GV</div>':''}</th>`).join('')}</tr></thead><tbody>
-    ${days.map(d=>BUOI.map((b,bi)=>`<tr class="${bi===2?'eod':''}">${bi===0?`<th class="stk dy ${+d===+day0(NOW)?'today':''}" rowspan="3">${THU_FULL[thuOf(d)]}<div class="muted" style="font-weight:500">${fd(d)}</div></th>`:''}<th class="stk2">${b[0]}</th>${P.map(n=>`<td>${cellH(n,d,b)}</td>`).join('')}</tr>`).join('')).join('')}
+    ${lvRows(days,P)}
     </tbody></table></div></div>
    <div class="legend" style="margin-top:8px"><span><i style="background:#CBEFC0"></i>Rảnh</span><span><i style="background:#FFD9A8"></i>Đã có việc</span><span><i style="background:#FFD9A8;border:1px dashed var(--bad)"></i>Việc ngoài giờ đăng ký rảnh</span></div></div>`;
   $('#lwP').onclick=()=>{LV.w=addD(LV.w,-7);rerender()};$('#lwN').onclick=()=>{LV.w=addD(LV.w,7);rerender()};$('#lwT').onclick=()=>{LV.w=mon0(NOW);rerender()};
+  $$('[data-lvca]').forEach(b=>b.onclick=()=>{try{localStorage.setItem('vlsn-lv-ca',b.dataset.lvca)}catch(e){}rerender()});
   $$('[data-lf]').forEach(b=>b.onclick=()=>{LV.f=b.dataset.lf;rerender()});$$('[data-lv]').forEach(b=>b.onclick=()=>{LV.v=b.dataset.lv;rerender()});
   $$('[data-fadd]').forEach(b=>b.onclick=()=>{const [ds,bn]=b.dataset.fadd.split('|');const d=new Date(ds+'T00:00');const [bd,kt]=FR_DEF[bn];freeModal(null,me,{d,thu:thuOf(d),bd,kt,lap:true})});
   $('#lvq').oninput=e=>{LV.q=e.target.value;clearTimeout(LV.t);LV.t=setTimeout(()=>{rerender();const i=$('#lvq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)};
@@ -15210,7 +15230,8 @@ function soAttendanceDate(so,i){
     const add=(date,bd,html)=>{
       const key=iso(date);
       if(!byDay.has(key))byDay.set(key,{date,items:[]});
-      byDay.get(key).items.push({bd,html});
+      const ca=caOf(bd);
+      byDay.get(key).items.push({bd,html:`<div class="lvx lvx-${ca}"><span class="lvxtag">${CA_ICO[ca]} ${ca==='s'?'Sáng':ca==='c'?'Chiều':'Tối'}</span>${html}</div>`});
     };
     const entry=(label,bd,kt,attrs='',note='')=>
       `<div class="row" style="align-items:baseline;gap:8px;padding:5px 0"><span>${esc(bd)}–${esc(kt)}</span>${attrs?`<button type="button" class="btn sm" ${attrs}>${esc(label)}</button>`:`<b>${esc(label)}</b>`}${note?`<span class="muted">${esc(note)}</span>`:''}</div>`;
@@ -15292,6 +15313,55 @@ function soAttendanceDate(so,i){
   }
 })();
 
+
+// ===== (20/12) Lịch làm việc: màu theo ca Sáng / Chiều / Tối =====
+(()=>{
+  const st=document.createElement('style');
+  st.textContent=`
+    :root{--ca-s:#E4F2D8;--ca-s2:#C4E3AC;--ca-s3:#2F6B16;--ca-c:#E1EAFB;--ca-c2:#BCD0F4;--ca-c3:#1F4C9A;--ca-t:#FFF5D1;--ca-t2:#F7DE8A;--ca-t3:#8A5A00}
+    .lvcabar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;font-weight:600}
+    .lvcaleg{display:inline-flex;align-items:center;gap:5px}.lvcaleg i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid #0002}
+    .lvcaleg i.ca-s{background:var(--ca-s2)}.lvcaleg i.ca-c{background:var(--ca-c2)}.lvcaleg i.ca-t{background:var(--ca-t2)}
+    .lvt{font-size:12.5px}
+    .lvt thead th{background:#FFF27A;color:#1f2937;font-size:12.5px;padding:8px 6px;border-bottom:2px solid #1f2937}
+    .lvt thead th.me{background:#FFE14D}
+    .lvt th,.lvt td{min-width:118px}
+    .lvt .stk{min-width:84px;width:84px;background:#fff;text-align:center;vertical-align:middle;border-right:2px solid #1f2937}
+    .lvt .stk2{left:84px;min-width:84px;width:84px;text-align:center;vertical-align:middle;padding:3px 4px;line-height:1.15}
+    .lvt .lvd{font-weight:800;font-size:14px;color:#111827}.lvt .lvdd{font-weight:600;color:#4b5563;font-size:12.5px}
+    .lvt .lvtd{margin-top:4px;display:inline-block;background:var(--green);color:#fff;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700}
+    .lvt .dy.today{background:#F1FBEA}
+    .lvt th.dy{vertical-align:top;padding-top:10px}.lvt .lvdw{position:sticky;top:64px}
+    .lvt .lvcn{display:block;font-weight:800;text-transform:uppercase;font-size:11.5px;letter-spacing:.02em}.lvt .lvct{display:block;font-weight:500;font-size:10px;opacity:.8}
+    .lvt tr.ca-s td{background:var(--ca-s)}.lvt tr.ca-s .stk2{background:var(--ca-s2);color:var(--ca-s3)}
+    .lvt tr.ca-c td{background:var(--ca-c)}.lvt tr.ca-c .stk2{background:var(--ca-c2);color:var(--ca-c3)}
+    .lvt tr.ca-t td{background:var(--ca-t)}.lvt tr.ca-t .stk2{background:var(--ca-t2);color:var(--ca-t3)}
+    .lvt td.mx{background:#fff!important}
+    .lvt td{height:36px}.lvt td.mg{vertical-align:middle}
+    .lvt td.me{box-shadow:inset 2px 0 0 #E0B400,inset -2px 0 0 #E0B400}
+    .lvt tr.bend td,.lvt tr.bend th.stk2{border-bottom:1.5px solid #9aa4b2}
+    .lvt tr.eod td,.lvt tr.eod th{border-bottom:3px solid #1f2937}
+    .lvt .fs{font-size:12px;border:1px solid #0000001f;box-shadow:0 1px 1px #0000000d;padding:4px 7px}
+    .lvt .fs.free,.lvt .fs.frOffline{background:#fff;color:#1E4D12;border-left:4px solid #3FA34D}
+    .lvt .fs.frOnline{background:#fff;color:#153d70;border-left:4px solid #3B82F6}
+    .lvt .fs.frLegacy{background:#fff;color:#374151;border-left:4px solid #9CA3AF}
+    .lvt .fs.busy{background:#FFDDB3;color:#6B3500;border-left:4px solid #F08C00}
+    .lvt .fs.busy.day{background:#E5DEFF;color:#3B2A8C;border-left:4px solid #7C5CE0}
+    .lvt .fs small{font-size:10px;font-weight:600;opacity:.75}
+    .lvme tr.lvr-s td{background:var(--ca-s)}.lvme tr.lvr-s th.lvb{background:var(--ca-s2);color:var(--ca-s3)}
+    .lvme tr.lvr-c td{background:var(--ca-c)}.lvme tr.lvr-c th.lvb{background:var(--ca-c2);color:var(--ca-c3)}
+    .lvme tr.lvr-t td{background:var(--ca-t)}.lvme tr.lvr-t th.lvb{background:var(--ca-t2);color:var(--ca-t3)}
+    .lvme .fs.free,.lvme .fs.frOffline{background:#fff;border-left:4px solid #3FA34D}.lvme .fs.frOnline{background:#fff;border-left:4px solid #3B82F6}
+    .lvx{display:flex;align-items:baseline;gap:8px;border-left:5px solid;border-radius:8px;padding:2px 10px;margin:5px 0}
+    .lvx>.row,.lvx>.fs{flex:1;margin:0}
+    .lvx .fs{background:#fff!important;border:1px solid #0000001a}
+    .lvx-s{background:var(--ca-s);border-color:#5DAA2F}.lvx-c{background:var(--ca-c);border-color:#3B6FD1}.lvx-t{background:var(--ca-t);border-color:#E0A800}
+    .lvxtag{flex:0 0 64px;font-size:11.5px;font-weight:800;white-space:nowrap}
+    .lvx-s .lvxtag{color:var(--ca-s3)}.lvx-c .lvxtag{color:var(--ca-c3)}.lvx-t .lvxtag{color:var(--ca-t3)}
+    @media(max-width:600px){.lvt .stk{min-width:62px;width:62px}.lvt .stk2{left:62px;min-width:64px;width:64px}.lvt .lvct{display:none}.lvt th,.lvt td{min-width:104px}}
+  `;
+  document.head.append(st);
+})();
 
 // ===== Sổ theo dõi: toàn màn hình =====
 (() => {
