@@ -5291,7 +5291,7 @@ const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
 S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
-const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','qlViec','ktThang','ktNote'];
+const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','qlViec','ktThang','ktNote','hs2Mon'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
   cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
@@ -10353,15 +10353,27 @@ const safe=(name,el,fn)=>{try{fn()}catch(e){console.error(name,e);el.insertAdjac
 const monthLbl=()=>`từ 01/${p2(NOW.getMonth()+1)} đến ${fd(NOW)}`;
 
 const isLD=c=>/^\s*(LĐ|LD)\s*\d/i.test(c.ten)||/luyện đề/i.test(c.ten+' '+(c.loai||''));
-const siRows=()=>classes().filter(c=>!/TSA/i.test(c.ten)&&!isLD(c)).map(c=>{const so=S.so[c.ten];const thuc=so?stCT(so).length:(+c.siso||0);const h=typeof heSo==='function'?heSo(c):null;return {c,thuc,tl:Math.round(thuc*(h==null?1:h)),h,noSo:!so}}); /* 26/11: HS tỉ lệ làm tròn đến phần nguyên theo từng lớp */
+/* 21/12: HS thực đếm theo NGƯỜI ở các dòng tổng – 1 bạn học cả lớp Lý và lớp Hoá Sinh cùng khối (trùng họ tên) chỉ tính 1 lần,
+   HS tỉ lệ vẫn cộng theo từng lớp (theo học phí). Sĩ số từng lớp giữ nguyên. Không gộp 2 lớp cùng môn (trùng tên ≠ cùng người).
+   Web chưa có mã chung giữa các lớp nên nhận theo họ tên; QL bấm "Khác người" để tách 2 bạn chỉ trùng tên – lưu ở kv hs2Mon.khac[khoá]. */
+const monOf=c=>/^\s*(HS|HO[ÁA]\s*SINH|HÓA\s*SINH)\b/i.test(String(c&&c.ten||''))?'HS':'VL';
+const lopSo=c=>(String(c&&c.ten||'').match(/\d+/)||[String(c&&c.khoi||'')])[0]; /* khối theo tên lớp: cấp 2 đều khai báo khối KHTN */
+const nmK=v=>String(v||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim();
+const hs2=()=>{if(!S.hs2Mon||typeof S.hs2Mon!=='object'||Array.isArray(S.hs2Mon))S.hs2Mon={};if(!S.hs2Mon.khac||typeof S.hs2Mon.khac!=='object')S.hs2Mon.khac={};return S.hs2Mon};
+const hs2Save=()=>{try{if(typeof schedulePersistSafe==='function')schedulePersistSafe()}catch(e){}};
+const siRows=()=>classes().filter(c=>!/TSA/i.test(c.ten)&&!isLD(c)).map(c=>{const so=S.so[c.ten];const L=so?stCT(so):null;const thuc=L?L.length:(+c.siso||0);const h=typeof heSo==='function'?heSo(c):null;const tlx=thuc*(h==null?1:h);return {c,thuc,tl:Math.round(tlx*10)/10,tlx,h,noSo:!so,mon:monOf(c),ppl:L?L.map(x=>nmK((x.ho||'')+' '+(x.ten||''))).filter(Boolean):[]}}); /* 26/11: HS tỉ lệ làm tròn theo từng lớp · 21/12 (3A): từng lớp giữ 1 số lẻ, chỉ làm tròn phần nguyên ở dòng tổng (cộng số chính xác tlx) */
+/* các cặp Lý–Hoá Sinh cùng khối, cùng họ tên trong danh sách lớp L */
+const siPairs=L=>{const G=new Map();L.forEach(x=>(x.ppl||[]).forEach(n=>{const kh=lopSo(x.c),k=kh+'|'+n;if(!G.has(k))G.set(k,{k,n,khoi:kh,VL:[],HS:[]});G.get(k)[x.mon].push(x)}));
+  const out=[];G.forEach(g=>{const m=Math.min(g.VL.length,g.HS.length);for(let i=0;i<m;i++){const a=g.VL[i],b=g.HS[i];out.push({k:g.k+'|'+a.c.ten+'|'+b.c.ten,n:g.n,khoi:g.khoi,vl:a,hs:b,khac:!!hs2().khac[g.k+'|'+a.c.ten+'|'+b.c.ten]})}});return out};
+const siSum=L=>{let t=0,thuc=0;L.forEach(x=>{t+=x.tlx??x.tl;thuc+=x.thuc});const tl=Math.round(t);const P=siPairs(L).filter(p=>!p.khac);return {tl,thuc:thuc-P.length,gop:P.length}}; /* 21/12 thầy chọn 2A: HS tỉ lệ theo học phí – học 2 môn = 2 × hệ số (vd online cấp 2: 0,375 + 0,375 = 0,75 ≈ 900k/1.200k), nên tỉ lệ vẫn cộng theo lớp; chỉ HS thực gộp */
 /* 1. Thống kê sĩ số: HS tỉ lệ / HS thực */
 /* 12/12 (v50): bộ lọc cho Thống kê sĩ số – cơ sở, cấp, khối, giáo viên, quản lý lớp, tìm tên lớp; bảng tổng hợp tính lại theo các lớp đang lọc */
 const SIF={g:'',cap:'',khoi:'',gv:'',ql:'',q:''};
-VIEWS['tp-si-so']=el=>{el.innerHTML=head('Thống kê sĩ số','Sĩ số từng lớp theo cơ sở / Online, chia cấp 2 (khối 6–9, KHTN) và cấp 3. Ô sĩ số: <b>HS tỉ lệ / HS thực</b> (tỉ lệ = thực × hệ số lớp, làm tròn đến phần nguyên). HS thực = học sinh đang có tên trong sổ theo dõi và đã có mã số (mã số chỉ cấp sau buổi học đầu tiên). Không tính lớp TSA và lớp luyện đề.');
+VIEWS['tp-si-so']=el=>{el.innerHTML=head('Thống kê sĩ số','Sĩ số từng lớp theo cơ sở / Online, chia cấp 2 (khối 6–9, KHTN) và cấp 3. Ô sĩ số: <b>HS tỉ lệ / HS thực</b> (tỉ lệ = thực × hệ số lớp, hệ số theo học phí: 1 = 1.200k; từng lớp giữ 1 số lẻ, dòng tổng làm tròn đến phần nguyên). Dòng tổng đếm HS thực theo người: bạn học cả Lý và Hoá Sinh chỉ tính 1 lần. HS thực = học sinh đang có tên trong sổ theo dõi và đã có mã số (mã số chỉ cấp sau buổi học đầu tiên). Không tính lớp TSA và lớp luyện đề.');
   safe('Thống kê sĩ số',el,()=>{
     const ALL=siRows();
-    const sum=L=>L.reduce((a,x)=>({tl:a.tl+x.tl,thuc:a.thuc+x.thuc}),{tl:0,thuc:0});
-    const cell=s=>`<b>${num(s.tl)}</b> / ${s.thuc}`;
+    const sum=siSum;
+    const cell=s=>`<b>${num(s.tl)}</b> / ${s.thuc}${s.gop?` <span class="muted" style="font-size:11.5px" title="${s.gop} bạn học cả Lý và Hoá Sinh – HS thực tính 1 lần, HS tỉ lệ tính theo học phí 2 môn">(${s.gop} bạn học 2 môn)</span>`:''}`;
     const uniq=f=>[...new Set(ALL.map(f).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'vi',{numeric:true}));
     const khoiL=x=>x==='KHTN'?'KHTN':'Khối '+x;
     const KH=uniq(x=>x.c.khoi?String(x.c.khoi):''),GVL=uniq(x=>x.c.gv?gvN(x.c):''),QLL=uniq(x=>x.c.ql||'');
@@ -10386,7 +10398,15 @@ VIEWS['tp-si-so']=el=>{el.innerHTML=head('Thống kê sĩ số','Sĩ số từng
           body+=`<tr><th colspan="4" style="text-align:left;background:var(--soft,#F4F4F0)">${k} · ${L.length} lớp</th></tr>`+L.map(x=>`<tr><td><b>${esc(x.c.ten)}</b>${x.h!=null?` <span class="muted">×${String(x.h).replace('.',',')}</span>`:''}</td><td>${esc(gvN(x.c))}</td><td>${esc(x.c.ql||'—')}</td><td>${cell(x)}${x.noSo?' <span class="muted" title="Lớp chưa có sổ web – lấy sĩ số khai báo">*</span>':''}</td></tr>`).join('')+`<tr><td colspan="3" style="text-align:right"><i>Tổng ${k}</i></td><td>${cell(sum(L))}</td></tr>`});
         body+=`<tr><td colspan="3" style="text-align:right"><b>Tổng ${esc(g)}</b></td><td>${cell(sum(G))}</td></tr>`;
         html+=card(`🏫 ${esc(g)}`,tbl(['Lớp','Giáo viên','Quản lý lớp','HS tỉ lệ / HS thực'],body))});
-      out.innerHTML=html+(rows.some(x=>x.noSo)?'<div class="muted" style="font-size:12.5px">* Lớp chưa có sổ web: lấy sĩ số khai báo của lớp.</div>':'')};
+      /* 21/12: danh sách HS học cả Lý và Hoá Sinh – được gộp ở dòng tổng; bấm "Khác người" nếu chỉ trùng tên */
+      const PR=siPairs(rows).sort((a,b)=>String(a.khoi).localeCompare(String(b.khoi),'vi',{numeric:true})||a.n.localeCompare(b.n,'vi'));
+      if(PR.length){const gop=PR.filter(p=>!p.khac),kh=PR.filter(p=>p.khac);
+        const line=p=>`<tr><td><b>${esc(p.n.replace(/(^|\s)\S/g,m=>m.toUpperCase()))}</b></td><td>${esc(p.khoi)}</td><td>${esc(p.vl.c.ten)}</td><td>${esc(p.hs.c.ten)}</td><td>${p.khac?`<span class="muted">Khác người${hs2().khac[p.k]?.by?' · '+esc(short(hs2().khac[p.k].by)):''}</span> <button class="btn" data-hs2gop="${esc(p.k)}">Gộp lại</button>`:`<button class="btn" data-hs2khac="${esc(p.k)}" title="2 bạn khác nhau, chỉ trùng họ tên – tính 2 người">Khác người</button>`}</td></tr>`;
+        html+=card(`👥 Học sinh học cả Lý và Hoá Sinh <span class="sub">${gop.length} bạn · HS thực tính 1 lần ở các dòng tổng, HS tỉ lệ vẫn tính cả 2 môn (theo học phí) · nhận theo cùng họ tên, cùng khối</span>`,
+          `<details><summary class="muted" style="cursor:pointer">Xem danh sách (${PR.length})</summary><div style="margin-top:6px">${tbl(['Họ tên','Khối','Lớp Lý','Lớp Hoá Sinh',''],[...gop,...kh].map(line).join(''))}</div></details>`)}
+      out.innerHTML=html+(rows.some(x=>x.noSo)?'<div class="muted" style="font-size:12.5px">* Lớp chưa có sổ web: lấy sĩ số khai báo của lớp.</div>':'');
+      out.querySelectorAll('[data-hs2khac]').forEach(b=>b.onclick=()=>{hs2().khac[b.dataset.hs2khac]={by:ME(),at:new Date().toISOString()};hs2Save();toast('Đã tách – 2 bạn được tính là 2 người');draw();const d=out.querySelector('details');if(d)d.open=true});
+      out.querySelectorAll('[data-hs2gop]').forEach(b=>b.onclick=()=>{delete hs2().khac[b.dataset.hs2gop];hs2Save();toast('Đã gộp lại – tính là 1 người');draw();const d=out.querySelector('details');if(d)d.open=true});};
     el.querySelectorAll('[data-sif]').forEach(i=>i.addEventListener(i.tagName==='INPUT'?'input':'change',()=>{SIF[i.dataset.sif]=i.value;draw()}));
     el.querySelector('#sifClr').onclick=()=>{Object.keys(SIF).forEach(k=>SIF[k]='');el.querySelectorAll('[data-sif]').forEach(i=>i.value='');draw()};
     draw()})};
@@ -10442,7 +10462,7 @@ VIEWS['tp-chuyen-lop']=el=>{el.innerHTML=head('Học sinh chuyển lớp',`Các 
     const rows=A.map(x=>`<tr><td>${fd(x.d)}</td><td><b>${esc(x.m.st?fullHS(x.m.st):'—')}</b></td><td>${esc(x.cls)} → <b>${esc(x.m.to||'—')}</b>${x.m.pend?' <span class="muted">(lớp chưa có sổ web)</span>':''}</td><td>${esc(x.m.rec&&x.m.rec.note||'—')}</td></tr>`).join('');
     el.insertAdjacentHTML('beforeend',card(`⇄ ${A.length} lượt chuyển lớp`,tbl(['Ngày','Học sinh','Từ lớp → Sang lớp','Ghi chú'],rows,'Chưa có học sinh chuyển lớp trong tháng')))})};
 
-window.__tp27={isHead,GROUPS,grp,cap,clsOf,toD,inMon,num,gvN,tbl,card,safe,siRows};
+window.__tp27={isHead,GROUPS,grp,cap,clsOf,toD,inMon,num,gvN,tbl,card,safe,siRows,siSum};
 /* 08/12: Thống kê số bài kiểm tra từng lớp theo tháng (mẫu "SỐ BÀI THEO THÁNG" của báo cáo điểm kiểm tra).
    Tối đa 4 bài 15 phút + 1 bài 50 phút; chỉ tính bài đã có điểm (ít nhất 1 học sinh có điểm).
    Sổ trên web chỉ giữ tháng hiện tại → số liệu được chốt vào kv 'ktThang' mỗi khi trưởng phòng / NV QL / quản trị mở web,
@@ -10542,7 +10562,7 @@ try{renderNav();render();if(typeof mobBar==='function')mobBar()}catch(e){}
 /* ---------- 28. (26/11) Trưởng phòng QL – lượt 2: Gia sư toàn bộ + ☑ học phí · trang Feedback · Báo cáo 4 khối · dọn menu Công việc ---------- */
 (function(){try{
 const T=window.__tp27;if(!T)return;
-const {isHead,GROUPS,grp,cap,clsOf,toD,num,tbl,card,safe,siRows}=T;
+const {isHead,GROUPS,grp,cap,clsOf,toD,num,tbl,card,safe,siRows,siSum}=T;
 const MK=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}`;
 const inMK=(v,mk)=>{const d=toD(v);return !!d&&MK(d)===mk};
 const mkLbl=mk=>{const [y,m]=mk.split('-');return `tháng ${+m}/${y}`};
@@ -10647,7 +10667,7 @@ function bcData({inR}){
     const Q=[];Object.entries(S.so||{}).forEach(([cls,so])=>(so.quit||[]).forEach(q=>{if(!(q.xoa&&q.xoa.nham)&&inR(q.date))Q.push({q,c:clsOf(cls)})}));
     const loai=x=>(x.q.loai==='Bảo lưu'||x.q.loai==='Tạm nghỉ')?'Tạm nghỉ / bảo lưu':'Nghỉ hẳn';
     /* 5. sĩ số hiện tại */
-    const R=siRows().filter(x=>grp(x.c)!=='Nguyên Hồng'&&GROUPS.includes(grp(x.c)));const sum=L=>L.reduce((a,x)=>({tl:a.tl+x.tl,thuc:a.thuc+x.thuc}),{tl:0,thuc:0});
+    const R=siRows().filter(x=>grp(x.c)!=='Nguyên Hồng'&&GROUPS.includes(grp(x.c)));const sum=L=>{const r=siSum(L);return {tl:r.tl,thuc:r.thuc}}; /* 21/12: HS học 2 môn tính 1 lần */
     const gs4=GROUPS.filter(g=>R.some(x=>grp(x.c)===g));
     const size=(label,list)=>({label,c2:sum(list.filter(x=>cap(x.c)==='Cấp 2')),c3:sum(list.filter(x=>cap(x.c)==='Cấp 3')),total:sum(list)});
     return {
