@@ -18753,7 +18753,7 @@ try{rerender()}catch(e){}
     let t = String(value ?? '').replace(/\r/g, '').replace(/:[ \t]*\n\s*/g, ': ')
       .replace(/\s*\n+\s*/g, ' · ').replace(/[ \t]+/g, ' ').trim();
     // Nhãn "BTVN" đã có trên ảnh → bỏ tiền tố "BTVN (ngày 12/12/2026):" ở đầu nội dung
-    t = t.replace(/^BTVN\b\s*(ngày\s*[\d/.-]+)?\s*[:\-–]?\s*/i, '') || t;
+    t = t.replace(/^(thu\s+)?BTVN\b\s*(ngày\s*[\d/.-]+)?\s*[:\-–]?\s*/i, '') || t;
     if (!t) return '';
     const letters = t.replace(/[^\p{L}]/gu, '');
     if (letters.length > 6 && letters === letters.toLocaleUpperCase('vi') && letters !== letters.toLocaleLowerCase('vi')) {
@@ -18900,12 +18900,10 @@ try{rerender()}catch(e){}
 
     // Khung "nội dung": mỗi cột đã chọn một dòng – nhãn, ngày, tên bài BTVN / bài kiểm tra
     const tagOf = col => (col.kind === 'bt' ? 'BTVN' : col.kind === 'k15' ? 'KT 15 phút' : 'KT 50 phút') + mark(col);
-    const dateOf = col => col.day ? (col.kind === 'bt' ? 'Nộp ' : 'Ngày ') + col.day : 'Chưa ghi ngày';
     font(15, 800);
     const tagWidth = Math.max(...picked.map(col => ctx.measureText(tagOf(col)).width)) + 22;
-    font(16, 700);
-    const dateWidth = Math.max(...picked.map(col => ctx.measureText(dateOf(col)).width)) + 14;
-    const nameX = margin + tagWidth + 12 + dateWidth;
+    // Thầy Sơn 21/12: ảnh chỉ hiện tên bài, không hiện ngày
+    const nameX = margin + tagWidth + 14;
     const nameWidth2 = width - margin - nameX;
     const infoTop = 160, lineH = 23;
     let infoY = infoTop + 12;
@@ -18957,8 +18955,6 @@ try{rerender()}catch(e){}
       rounded(margin, mid - 14, tagWidth, 28, bt ? green : '#0f5f8c');
       font(15, 800);
       text(tagOf(col), margin + tagWidth / 2, mid + 1, '#fff', 'center');
-      font(16, 700);
-      text(dateOf(col), margin + tagWidth + 12, mid, col.day ? dark : gray);
       font(17, col.name ? 600 : 400, col.name ? 'normal' : 'italic');
       lines.forEach((line, i) => text(line, nameX, mid + lineH * (i - (lines.length - 1) / 2), col.name ? ink : gray, 'left', nameWidth2));
     });
@@ -18972,10 +18968,11 @@ try{rerender()}catch(e){}
       text(group.title, (group.x + group.end) / 2, T + 16, '#fff', 'center', group.end - group.x - 12);
       group.cols.forEach((col, i) => {
         const x = group.x + scoreWidth * (i + .5);
+        const num = mark(col).trim();
         font(14, 700);
-        text((col.kind === 'bt' ? '% làm' : col.label.replace('p', ' phút')), x, T + 43, dark, 'center', scoreWidth - 4);
-        font(12);
-        text((mark(col) ? mark(col).trim() + ' ' : '') + (col.day || '—'), x, T + 60, dark, 'center', scoreWidth - 4);
+        text((col.kind === 'bt' ? '% làm' : col.label.replace('p', ' phút')), x, num ? T + 43 : T + 50, dark, 'center', scoreWidth - 4);
+        font(13, 700);
+        if (num) text(num, x, T + 61, dark, 'center', scoreWidth - 4);
       });
       font(15, 700);
       text('Nhận xét', group.noteX + 10, T + 50, dark);
