@@ -810,7 +810,7 @@ const itemPill=(it,s=st(it))=>pill(s)+giaHanLabel(it);
 const done=s=>s==='Đã duyệt'||s==='Hoàn thành'||s==='Nộp muộn';
 KIND[XOA_CHO]='wait';
 const TYPE_NAME={truc:'Trực lớp',kemhs:'Kèm học sinh',kemnhom:'Kèm nhóm',giasu:'Gia sư',soande:'Soạn đề',renluyen:'Rèn luyện',chuyenmon:'Soạn chuyên môn'};
-const gvOf=it=>it.type==='truc'?clsById(it.cls)?.gv:null;
+const gvOf=it=>it.type==='truc'?(it.gvThay||clsById(it.cls)?.gv):null; // gvThay: giáo viên đứng lớp thay khi giáo viên của lớp xin nghỉ
 function titleOf(it){
   if(it.type==='truc'){const c=clsById(it.cls);const same=(S.sess[`${it.date.getFullYear()}-${p2(it.date.getMonth()+1)}`]||[]).filter(x=>x.cls===it.cls&&+day0(x.date)===+day0(it.date));return `${c.ten} · buổi ${fd(it.date)}${same.length>1?' ca '+(same.indexOf(it)+1):''}`}
   if(it.type==='giasu'){const p=S.projects.find(p=>p.id===it.pid);return `Gia sư ${p.hs} – ${p.lop} · buổi ${p.buoi.indexOf(it)+1}`}
@@ -831,7 +831,7 @@ const isUqFor=(gv,me=ME())=>!!gv&&gv!==me&&uqOf(gv).includes(me); // được �
 const gvLa=(gv,me=ME())=>gv===me||isUqFor(gv,me);
 const hasGvDelegation=(me=ME())=>classes().some(c=>isUqFor(c.gv,me));
 function taOfTruc(it){const ta=clsById(it.cls)?.ta;return Array.isArray(ta)?ta.filter(ten=>byName[ten]?.tt!=='Ngưng hoạt động'):[]}
-const trucReportOwner=(it,me=ME())=>it.lam===me||(it.type==='truc'&&!!it.lam&&it.lam===gvOf(it)&&gvLa(it.lam,me))||(it.type==='truc'&&taOfTruc(it).includes(me));
+const trucReportOwner=(it,me=ME())=>it.lam===me||it.thayCho!==me&&((it.type==='truc'&&!!it.lam&&it.lam===gvOf(it)&&gvLa(it.lam,me))||(it.type==='truc'&&taOfTruc(it).includes(me)));
 const isDev=(n=S.real)=>(byName[n]?.vt||[]).includes('Nhà phát triển');
 const isQL=(me=ME())=>has(me,'Quản lý')&&!isAdmin(me);
 function canSee(it,me=ME()){
@@ -842,7 +842,7 @@ function canSee(it,me=ME()){
   if(has(me,'Giáo viên')&&byName[it.lam]?.dandat===me)return true;
   return false;
 }
-const canApprove=(it,me=ME())=>it.type!=='truc'&&st(it)==='Chờ duyệt'&&(isTop(me)||it.giao===me||(cmManage('cho-duyet',me)&&cmManageItem(it,me)));
+const canApprove=(it,me=ME())=>it.type!=='truc'&&st(it)==='Chờ duyệt'&&(isTop(me)||it.giao===me||nghiThayAll(it.giao,me)||(cmManage('cho-duyet',me)&&cmManageItem(it,me)));
 const canWrite=(it,me=ME())=>trucReportOwner(it,me)&&!xoaCho(it)&&!done(st(it))&&!['Chờ duyệt','Chờ GV','Quá hạn'].includes(st(it));
 function qualoa(it){
   const t=s=>String(s||'').trim();
@@ -854,6 +854,46 @@ function qualoa(it){
   if(t(it.daXuLy).length<5)return 'Để trống nội dung đã xử lý';
   return '';
 }
+
+/* ---------- XIN NGHỈ & BÀN GIAO VIỆC (phần lõi) ----------
+   S.nghi[] – mỗi đơn 1 bản ghi: {id,who,tu,den,loai,lyDo,st:'cho'|'duyet'|'tuchoi'|'huy',phu,phuOk,bg:[…]}
+   bg[] – từng việc bàn giao: {id:'<mã việc>|lam' hoặc '|gv',it,k,to,ok:null|true|false,lop,ten,date,bd,kt}
+   Đơn được duyệt: việc đổi it.lam sang người nhận (it.thayCho = người nghỉ), buổi đứng lớp ghi it.gvThay.
+   Báo cáo, công, lương, phạt nộp muộn vốn tính theo it.lam nên tự chuyển theo người làm thay. */
+S.nghi=S.nghi||[];
+// quyền mở từ 0h ngày bắt đầu nghỉ đến hết ngày sau ngày cuối (báo cáo trực lớp có hạn 23:59 hôm sau)
+const nghiMo=(L,t=NOW)=>L.st==='duyet'&&t>=day0(L.tu)&&t<addD(day0(L.den),2);
+const nghiGiaoNhau=(L,a,b)=>L.tu<b&&a<L.den;
+function nghiThayAll(who,me=ME()){return !!who&&who!==me&&S.nghi.some(L=>L.who===who&&L.phu===me&&L.phuOk&&nghiMo(L))}
+function nghiLop(c,me=ME(),vai=''){ // người làm thay được vào lớp này trong thời gian nghỉ? vai='gv': chỉ khi thay giáo viên
+  if(!c)return false;const ql=x=>String(x||'').normalize('NFC').trim().toLowerCase();
+  return S.nghi.some(L=>nghiMo(L)&&(
+    (L.phu===me&&L.phuOk&&(c.gv===L.who||(!vai&&((c.ta||[]).includes(L.who)||ql(c.ql)===ql(L.who)))))||
+    L.bg.some(b=>b.ok&&b.to===me&&b.lop===c.ten&&(!vai||b.k===vai))));
+}
+const trucLop=(c,me=ME())=>nghiLop(c,me)||sessions().some(s=>s.cls===c.id&&s.lam===me&&!s.thayCho);
+function dangNghi(who,d,bd,kt){return S.nghi.some(L=>L.who===who&&L.st==='duyet'&&nghiGiaoNhau(L,bd?at(d,bd):day0(d),bd&&kt?caKetThuc(d,bd,kt):addD(day0(d),1)))}
+function nghiO(who,d,b0,b1){ // ô "Nghỉ phép" trên Lịch làm việc
+  const L=S.nghi.find(L=>L.who===who&&L.st==='duyet'&&nghiGiaoNhau(L,at(d,b0),b1==='24:00'?addD(day0(d),1):at(d,b1)));
+  return L?'<div class="fs nghi">Nghỉ phép</div>':''}
+function nghiGan(L,b){ // chuyển 1 việc sang người nhận
+  const it=findItem(b.it);if(!it||!b.ok||!b.to)return false;
+  if(b.k==='gv'){if(it.gvr?.at||gvOf(it)!==L.who||it.lam===L.who&&(it.submitted||done(st(it))))return false;b.truoc={gvThay:it.gvThay||null,nghi:it.nghi||null,lam:it.lam===L.who};it.gvThay=b.to;if(it.lam===L.who){it.lam=b.to;it.thayCho=L.who}}
+  else{if(it.submitted||done(st(it))||it.lam!==L.who)return false;b.truoc={thayCho:it.thayCho||null,nghi:it.nghi||null};it.lam=b.to;it.thayCho=L.who}
+  it.nghi=L.id;return true}
+function nghiTra(L,b){ // trả 1 việc chưa làm về người nghỉ
+  const it=findItem(b.it);if(!it)return false;const t=b.truoc||{};
+  if(b.k==='gv'){if(it.gvThay!==b.to||it.gvr?.at)return false;if(t.lam&&(it.submitted||done(st(it))))return false;
+    if(t.gvThay)it.gvThay=t.gvThay;else delete it.gvThay;if(t.lam&&it.lam===b.to){it.lam=L.who;delete it.thayCho}}
+  else{if(it.submitted||done(st(it))||it.lam!==b.to||it.thayCho!==L.who)return false;it.lam=L.who;if(t.thayCho)it.thayCho=t.thayCho;else delete it.thayCho}
+  if(t.nghi)it.nghi=t.nghi;else delete it.nghi;delete b.truoc;return true}
+// sửa lịch lớp sẽ sinh lại buổi (mất người làm thay) → gán lại theo đơn đã duyệt; buổi quản lý đã đổi sang người khác thì giữ nguyên
+function nghiGiu(){let n=0;S.nghi.forEach(L=>{if(L.st==='duyet'&&L.den>=day0(NOW))L.bg.forEach(b=>{if(!b.ok)return;const it=findItem(b.it);if(it&&!it.nghi&&(b.k==='gv'?!it.gvThay:it.lam===L.who)&&nghiGan(L,b))n++})});return n}
+function nghiDoiTen(old,ten){S.nghi.forEach(L=>{['who','phu','by','duyet'].forEach(k=>{if(L[k]===old)L[k]=ten});L.bg.forEach(b=>{if(b.to===old)b.to=ten})});allItems().forEach(it=>{if(it.thayCho===old)it.thayCho=ten;if(it.gvThay===old)it.gvThay=ten})}
+function nghiBuoiGv(c,so){ // các cột điểm danh do giáo viên khác dạy thay → tính lương cho người dạy thay
+  if(!c?.id)return[];const T=Object.values(S.sess).flat().filter(s=>s.gvThay&&s.gvThay!==c.gv&&s.gvr?.at&&clsById(s.cls)?.ten===c.ten);if(!T.length)return[];
+  const out=[],used={};(so.days||[]).forEach((_,i)=>{const d=missDate(so,i);if(!d)return;const k=iso(d),n=used[k]=(used[k]??-1)+1;
+    const L=Object.values(S.sess).flat().filter(s=>clsById(s.cls)?.ten===c.ten&&iso(s.date)===k).sort((a,b)=>a.date-b.date),s=L[n];if(s&&T.includes(s))out.push({i,to:s.gvThay})});return out}
 
 /* ---------- KHUNG & ĐIỀU HƯỚNG ---------- */
 const NAV=[
@@ -1220,7 +1260,7 @@ function clsModal(id){
     const arr=classes(),i=arr.findIndex(x=>x.id===c.id);i>=0?arr[i]=n:arr.push(n);
     // buổi tương lai chưa có báo cáo: sinh lại theo lịch mới
     S.sess[S.month]=sessions().filter(s=>!(s.cls===n.id&&s.date>NOW&&!s.bc&&!s.extra));genSessions(S.month,n.id);
-    sessions().filter(s=>s.cls===n.id&&s.date>NOW&&!s.bc).forEach(s=>s.lam=n.ta[0]||'');
+    sessions().filter(s=>s.cls===n.id&&s.date>NOW&&!s.bc&&!s.thayCho).forEach(s=>s.lam=n.ta[0]||'');nghiGiu();
     closeMd();rerender();toast('Đã lưu lớp '+n.ten+' – các buổi sắp tới cập nhật theo lịch mới');
   };
 }
@@ -1445,7 +1485,7 @@ const segVal=id=>$(`#${id} input:checked`)?.value;
 const kemTitle=k=>{if(k.type!=='kemhs')return k.ten;const n=k.hs.filter(h=>h.ten);if(!n.length)return k.ten||'Kèm học sinh';
   return `${n.map(h=>h.ten+(h.lop?' – '+h.lop:'')).join(', ')} · ${k.date?fd(k.date):''}${k.bd?' '+k.bd:''}${k.ex?' · ví dụ':''}`};
 const schedulePersistSafe=()=>{try{typeof schedulePersist==='function'&&schedulePersist()}catch(e){}};
-const isGiver=k=>k.giao===ME()||isAdmin()||cmManageItem(k);
+const isGiver=k=>k.giao===ME()||nghiThayAll(k.giao)||isAdmin()||cmManageItem(k);
 function parseOldKem(k){
   if(k.parsed)return;k.parsed=true;const t=k.oldkq||'';if(!t)return;
   const line=re=>((t.match(re)||[])[1]||'').trim();
@@ -2328,7 +2368,7 @@ function memberModal(name){
     if(o.khoiKem&&kkToks(o.khoiKem).length){const g=o.khoiGiaSu.length>0&&+(o.cap||0)>=2;o.jobOn=o.jobOn.filter(k=>k!=='giasu');o.jobOff=o.jobOff.filter(k=>k!=='giasu');if(g)o.jobOn.push('giasu');else o.khoiGiaSu=[]}
     if(cm){o.phong='CM';o.uq=s.uq||[];o.vt.push(...s.vt.filter(v=>!o.vt.includes(v)&&!S.roles.some(r=>r.ten===v&&cmAssignable(r))))}
     const perm=cm?{...up}:{};if(!cm)$$('.up-sel').forEach(x=>{if(x.value)perm[x.dataset.m]=x.value});
-    if(name){Object.assign(byName[name],o);if(name!==ten){STAFF.forEach(x=>{if(x.dandat===name)x.dandat=ten;if(Array.isArray(x.uq))x.uq=x.uq.map(t=>t===name?ten:t)});allItems().forEach(it=>{if(it.lam===name)it.lam=ten;if(it.giao===name)it.giao=ten});delete S.userPerm[name]}}
+    if(name){Object.assign(byName[name],o);if(name!==ten){STAFF.forEach(x=>{if(x.dandat===name)x.dandat=ten;if(Array.isArray(x.uq))x.uq=x.uq.map(t=>t===name?ten:t)});allItems().forEach(it=>{if(it.lam===name)it.lam=ten;if(it.giao===name)it.giao=ten});nghiDoiTen(name,ten);delete S.userPerm[name]}}
     else STAFF.push(o);
     if(Object.keys(perm).length)S.userPerm[ten]=perm;else delete S.userPerm[ten];
     refreshRoles();initWho();closeMd();rerender();toast(name?'Đã lưu thông tin '+ten:'Đã thêm '+ten)};
@@ -2735,7 +2775,7 @@ function nextLvBox(me){const lv=capOf(me),mk=CT.month;const li=(ok,t)=>`<div>${o
 function renameStaff(old,ten){if(!old||old===ten)return;const o=byName[old];if(!o)return;
   STAFF.forEach(x=>{if(x.dandat===old)x.dandat=ten;if(Array.isArray(x.uq))x.uq=x.uq.map(t=>t===old?ten:t)});
   allItems().forEach(it=>{if(it.lam===old)it.lam=ten;if(it.giao===old)it.giao=ten});
-  S.projects.forEach(p=>{if(p.lam===old)p.lam=ten;if(p.giao===old)p.giao=ten});
+  S.projects.forEach(p=>{if(p.lam===old)p.lam=ten;if(p.giao===old)p.giao=ten});nghiDoiTen(old,ten);
   Object.values(S.months).flat().forEach(c=>{if(c.gv===old)c.gv=ten;if(Array.isArray(c.ta))c.ta=c.ta.map(t=>t===old?ten:t)});
   [S.userPerm,S.upReq].forEach(M=>{if(M&&M[old]){M[ten]=M[old];delete M[old]}});
   Object.values(S.manual||{}).forEach(M=>{if(M&&M[old]){M[ten]=M[old];delete M[old]}});
@@ -2800,7 +2840,7 @@ const bookUrl=b=>`https://docs.google.com/spreadsheets/d/${b.id}/edit`;
 Object.values(S.months).flat().forEach(c=>{if(c.hinh==='Offline'){const b=bookOf(c);if(b&&CS_LIST.includes(b.cs))c.coso=b.cs}});
 const isTPO=(me=ME())=>vtOf(me).includes('Trưởng phòng Online');
 const tpoOnly=(me=ME())=>{const v=vtOf(me);return v.length===1&&v[0]==='Trưởng phòng Online'};
-const canBook=(c,me=ME())=>isUqFor(c.gv,me)||(isCmLead(me)?cmClass(c)&&['so-web','so-ld'].some(key=>{const sc=scopes(key,me);return clsInScope(c,sc)||(sc.has('own')&&(gvLa(c.gv,me)||c.ta.includes(me)))}):tpoOnly(me)?c.hinh==='Online':isMgr(me)||(isTPO(me)&&c.hinh==='Online')||gvLa(c.gv,me)||c.ta.includes(me)||sessions().some(s=>s.cls===c.id&&s.lam===me));
+const canBook=(c,me=ME())=>isUqFor(c.gv,me)||(isCmLead(me)?cmClass(c)&&['so-web','so-ld'].some(key=>{const sc=scopes(key,me);return clsInScope(c,sc)||(sc.has('own')&&(gvLa(c.gv,me)||c.ta.includes(me)))}):tpoOnly(me)?c.hinh==='Online':isMgr(me)||(isTPO(me)&&c.hinh==='Online')||gvLa(c.gv,me)||c.ta.includes(me)||trucLop(c,me));
 const soBtn=c=>{const b=bookOf(c);return b&&canBook(c)?`<a class="btn sm" href="${bookUrl(b)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;color:var(--ink)" title="Mở sổ theo dõi ${esc(b.t)}">📒 Sổ theo dõi</a>`:''};
 S.hocbu={};S.csAuto={};
 const hbKey=(b,tab,r,c)=>`${b.id}|${tab}|${r}|${c}`;
@@ -3667,12 +3707,12 @@ function lvRows(days,P){
 const mon0=d=>{const x=day0(d);return addD(x,-((x.getDay()+6)%7))};
 const LV={w:mon0(NOW),f:'all',q:'',v:'me'};
 const ovl=(a,b,c,d)=>a<d&&c<b; // [a,b) giao [c,d)
-const slotsOn=(who,d)=>S.free.filter(s=>s.who===who&&(s.lap?s.thu===thuOf(d):+day0(s.d)===+day0(d)));
+const slotsOn=(who,d)=>S.free.filter(s=>s.who===who&&(s.lap?s.thu===thuOf(d):+day0(s.d)===+day0(d))&&!dangNghi(who,d,s.bd,s.kt));
 const freeOK=(who,d,bd,kt)=>!!who&&slotsOn(who,d).some(s=>s.bd<=bd&&s.kt>=kt);
 const freeWeekly=(who,thu,bd,kt)=>S.free.some(s=>s.who===who&&s.lap&&s.thu===thu&&s.bd<=bd&&s.kt>=kt);
 // lịch đứng lớp của giáo viên: lấy từ các buổi của lớp mình dạy (tự đổi theo lịch lớp)
 const gvTeach=(who,d)=>{if(!who||!has(who,'Giáo viên'))return[];const mk=`${d.getFullYear()}-${p2(d.getMonth()+1)}`;const L=S.sess[mk];
-  if(L)return L.filter(s=>+day0(s.date)===+day0(d)&&clsById(s.cls)?.gv===who).map(s=>({...s,lam:who,_gv:true,_lb:'Đứng lớp '+(clsById(s.cls)?.ten||'')}));
+  if(L)return L.filter(s=>+day0(s.date)===+day0(d)&&gvOf(s)===who).map(s=>({...s,lam:who,_gv:true,_lb:'Đứng lớp '+(clsById(s.cls)?.ten||'')}));
   const C=S.months[mk]||classes();return C.filter(c=>c.gv===who).flatMap(c=>c.lich.filter(l=>l.thu===thuOf(d)).map(l=>({id:'',type:'truc',date:at(d,l.bd),bd:l.bd,kt:l.kt,lam:who,_gv:true,_lb:'Đứng lớp '+c.ten})))};
 const lvLb=it=>it._lb||shortT(it);
 const timedTasks=(who,d)=>[...allItems().filter(it=>it.lam===who&&it.date&&it.bd&&it.kt&&+day0(it.date)===+day0(d)),...gvTeach(who,d)];
@@ -3729,7 +3769,7 @@ function lvHit(it){const q=lvNorm(typeof LV!=='undefined'&&LV.q).trim();return !
 function lvNd(it){const t=lvNdOf(it);return t?`<span class="lvnd" title="${esc(t)}">Nội dung: ${esc(t)}</span>`:''}
 function cellH(n,d,b){
   const [,B0,B1]=b;const S1=slotsOn(n,d).filter(s=>ovl(s.bd,s.kt,B0,B1));const T=timedTasks(n,d).filter(it=>ovl(it.bd,it.kt,B0,B1)&&(!isCmLead()||canSee(it)));const mgr=isMgr()||(cmManage('lich-lam-viec')&&cmManage('kem'));
-  let h='';
+  let h=nghiO(n,d,B0,B1);
   S1.forEach(s=>{const busy=T.filter(it=>ovl(it.bd,it.kt,s.bd,s.kt));
     if(busy.length)busy.forEach(it=>{h+=`<button class="fs busy${it._gv?' day':''}${it.type==='truc'||it._gv?' tl':''}${lvHit(it)?' hit':''}" ${it.id?`data-it="${it.id}"`:''} title="${esc((it._lb||titleOf(it))+(lvNdOf(it)?'\nNội dung: '+lvNdOf(it):''))}">${hm(it.bd)}–${hm(it.kt)}<span>${esc(lvLb(it))}</span>${lvNd(it)}</button>`});
     else h+=`<div class="fs free"><span class="t" ${canEditSlot(s)?`data-fe="${s.id}" role="button" title="Sửa khung rảnh"`:''}>${hm(s.bd)}–${hm(s.kt)}</span>${mgr?`<button class="fadd" data-give="${esc(n)}|${iso(d)}|${s.bd}|${s.kt}" title="Giao việc trong khung này">＋</button>`:''}</div>`});
@@ -3856,14 +3896,14 @@ const canOfficeHocBuSo=c=>!!window.isQLd?.()&&(c.ql===ME()||has(ME(),'Trưởng 
 const soCls=()=>classes().filter(c=>S.so[c.ten]&&canBook(c));
 // Vai trò phòng quản lý được gom vào isQL() cho các màn hình khác.
 const canManageSo=()=>isQL()&&(vtOf(ME()).includes('Quản lý')||has(ME(),'Trưởng phòng học thuật'));
-const canEditSo=c=>isUqFor(c.gv)||(isCmLead()?cmClass(c)&&cmManage(view()==='so-ld'?'so-ld':'so-web'):isTop()||isQL()||gvLa(c.gv)||c.ta.includes(ME()));
+const canEditSo=c=>isUqFor(c.gv)||(isCmLead()?cmClass(c)&&cmManage(view()==='so-ld'?'so-ld':'so-web'):isTop()||isQL()||gvLa(c.gv)||c.ta.includes(ME())||nghiLop(c));
 const canHocBuSo=c=>canEditSo(c)||canOfficeHocBuSo(c);
 const canOpenHocBuSo=c=>canHocBuSo(c)&&(canOfficeHocBuSo(c)||(isTop()||isQL()||isUqFor(c.gv)||isCmLead()||c.ql===ME()));
 /* v58: trợ giảng của lớp (hoặc người trực buổi của lớp) chụp vở học bù qua video ngay trong sổ */
 const canVoSo=c=>{ // [thầy Sơn 18/12] chỉ trợ giảng trực lớp (có ca trực của lớp này) mới được chụp vở học bù
   if(!c)return false;const me=ME();
   const ids=new Set(Object.values(S.months).flat().filter(x=>x&&x.ten===c.ten).map(x=>x.id));
-  return Object.values(S.sess).flat().some(x=>x&&x.type==='truc'&&x.lam===me&&ids.has(x.cls));
+  return Object.values(S.sess).flat().some(x=>x&&x.type==='truc'&&x.lam===me&&ids.has(x.cls)&&(!x.thayCho||nghiLop(c,me)));
 };
 const canStudents=()=>isQL()||isTop();
 const SO_TAB='T11_2026';const HBMAP={};
@@ -4314,7 +4354,7 @@ const rmVp=(sess,type)=>{S.vp=S.vp.filter(x=>!(x.sess===sess&&x.type===type))};
 
 // ---------- Báo cáo đứng lớp (giáo viên) ----------
 const GV_START=new Date(2026,10,16);
-const gvApplies=s=>s&&s.type==='truc'&&!!clsById(s.cls)?.gv&&s.date>=GV_START&&s.lam!==clsById(s.cls)?.gv; // GV kiêm trợ giảng: chỉ nộp 1 báo cáo trực lớp
+const gvApplies=s=>s&&s.type==='truc'&&!!clsById(s.cls)?.gv&&s.date>=GV_START&&s.lam!==gvOf(s); // GV kiêm trợ giảng: chỉ nộp 1 báo cáo trực lớp
 const taDoneS=s=>['Hoàn thành','Nộp muộn','Đã duyệt'].includes(s.state);
 const gvDoneS=s=>!!s.gvr?.at;
 const canGVr=(s,me=ME())=>gvLa(gvOf(s),me)||isTop(me);
@@ -4539,7 +4579,7 @@ function vpBox(){const M=STAFF.filter(x=>vpOf(x.ten).length);if(!M.length)return
      <td>${ta&&n>=4?(x.tt==='Ngưng hoạt động'?'<span class="pill s-idle">Đã cho nghỉ</span>':`<div class="pwarn" style="margin:0">⚠ Đề xuất cho nghỉ việc</div><button class="btn sm danger" data-fire="${esc(x.ten)}" style="margin-top:4px">Xác nhận cho nghỉ</button>`):ta&&n===3?'<span class="pill s-bad">Lần cuối</span>':ta&&n===2?'<span class="pill s-late">Cảnh báo lần 2</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}
 let decorateTqGrade=()=>{};
 function tqPanel(renderers,grades){const me=ME(),mgr=isMgr(),gv=gvView()||(!mgr&&hasGvDelegation(me)),top=isTop(),tpo=isTPO()&&!mgr;if(!mgr&&!gv&&!tpo)return '';
-  const myCls=tpo?classes().filter(c=>c.hinh==='Online'||isUqFor(c.gv,me)):gv?classes().filter(c=>gvLa(c.gv,me)):classes();const ids=myCls.map(c=>c.id);
+  const myCls=tpo?classes().filter(c=>c.hinh==='Online'||isUqFor(c.gv,me)):gv?classes().filter(c=>gvLa(c.gv,me)||nghiLop(c,me,'gv')):classes();const ids=myCls.map(c=>c.id);
   const T=todaySess(ids);const byClass=new Map();
   for(const s of T){if(!byClass.has(s.cls))byClass.set(s.cls,[]);byClass.get(s.cls).push(s)}
   const now=T.filter(s=>sessNow(s)==='now');
@@ -4562,7 +4602,7 @@ function tqPanel(renderers,grades){const me=ME(),mgr=isMgr(),gv=gvView()||(!mgr&
     const K2=allItems().filter(k=>(k.type==='kemhs'||k.type==='kemnhom')&&(top||k.giao===me)&&['Trễ hạn','Quá hạn','Bị trả lại'].includes(st(k)));
     out.push(grpBox(n++,'Kèm học sinh / kèm nhóm cần xác nhận','báo cáo trợ giảng đã nộp – bấm để duyệt',itemRows(K,k=>k.nguon?` <span class="chip ng">${NG_ICON[k.nguon]} ${esc(k.nguon)}</span>`:''),K.length));
     if(K2.length)out.push(grpBox(n++,'Kèm tôi giao đang trễ / quá hạn / bị trả lại','nhắc trợ giảng nộp báo cáo',itemRows(K2),K2.length))}
-  if(gv||top){const [,rb]=range();const R_=sessions().filter(s=>ids.includes(s.cls)&&gvApplies(s)&&!gvDoneS(s)&&at(day0(s.date),s.bd)<=NOW&&s.date<rb).sort((a,b)=>a.date-b.date);
+  if(gv||top){const [,rb]=range();const R_=sessions().filter(s=>ids.includes(s.cls)&&gvApplies(s)&&!gvDoneS(s)&&(top||gvLa(gvOf(s),me))&&at(day0(s.date),s.bd)<=NOW&&s.date<rb).sort((a,b)=>a.date-b.date);
     out.push(grpBox(n++,top?'Báo cáo đứng lớp giáo viên chưa nộp':'Báo cáo đứng lớp cần nộp',`nộp muộn phạt ${vnd(VP_AMT[VP_GV])}/lần${top?' · tất cả giáo viên':''}`,itemRows(R_,s=>(top?` <span class="muted" style="font-size:12px">· GV ${esc(short(gvOf(s)||''))}</span>`:'')+pairTag(s)+` <span class="muted">· Hạn nộp: ${hanText(hanGvOf(s))}</span>`+(NOW>hanGvOf(s)?' <span class="pill s-bad">quá hạn</span>':'')),R_.length));
     const M=STAFF.filter(x=>x.dandat===me&&x.tt!=='Ngưng hoạt động').map(x=>x.ten);if(gvView()||M.length){
     const rows=M.map(t=>{const cm=(S.cm||[]).filter(x=>x.lam===t&&x.bai&&cmState(x)==='Chờ nhận xét').length;const its=allItems().filter(it=>it.lam===t);const bad=its.filter(it=>['Quá hạn','Trễ hạn'].includes(st(it))).length,back=its.filter(it=>st(it)==='Bị trả lại').length,doing=its.filter(it=>st(it)==='Đang làm').length;const v=taVpN(t);
@@ -4615,7 +4655,7 @@ function taOverview(el){const renderers=[];const me=ME(),[a,b,lab]=range();const
   const started=it=>!it.date||at(day0(it.date),it.bd||'00:00')<=NOW;
   const rep=mine.filter(it=>['Trễ hạn','Bị trả lại','Đang làm'].includes(st(it))&&canWrite(it,me)&&started(it)&&(!it.date||it.date<b)).sort((x,y)=>(hanOf(x)||0)-(hanOf(y)||0));
   const inR=mine.filter(it=>it.date&&it.date>=a&&it.date<b&&!rep.includes(it)).sort((x,y)=>x.date-y.date);
-  const C=classes().filter(c=>c.ta.includes(me)||sessions().some(s=>s.cls===c.id&&s.lam===me&&s.date>=a&&s.date<b));
+  const C=classes().filter(c=>c.ta.includes(me)||sessions().some(s=>s.cls===c.id&&s.lam===me&&s.date>=a&&s.date<b&&(!s.thayCho||nghiLop(c,me))));
   const T=sessions().filter(s=>s.lam===me&&s.date>=a&&s.date<b).sort((x,y)=>x.date-y.date);
   const cm=(S.cm||[]).filter(x=>x.lam===me);const cmR=cm.filter(x=>x.submitted&&x.submitted>=a&&x.submitted<b);const cmW=cm.filter(x=>x.bai&&cmState(x)==='Chờ nhận xét');const cmGy=cm.flatMap(x=>(x.gopyList||[]).map(g=>({x,g}))).slice(-3);
   const hbK=S.kem.filter(k=>k.lam===me&&(k.muc===NG_BU||k.nguon===NG_BU)&&!done(st(k)));
@@ -4754,7 +4794,7 @@ function bcWeek(el){const me=ME(),a=BC.wk,b=addD(a,7);const lab=`Tuần ${fd(a)}
   const cnt=(arr,k)=>arr.filter(it=>grpS(st(it))===k).length;
   const sumRow=n=>{const X=L.filter(it=>it.lam===n);const t=X.length-cnt(X,'idle'),ok=cnt(X,'ok');return `<tr class="click" data-bcp="${esc(n)}"><td><b>${esc(n)}</b>${byName[n]?.dandat?`<div class="muted" style="font-size:11.5px">dẫn dắt: ${esc(short(byName[n].dandat))}</div>`:''}</td><td class="n">${t}</td><td class="n" style="color:var(--ok)">${ok||'—'}</td><td class="n">${cnt(X,'late')||'—'}</td><td class="n">${cnt(X,'wait')||'—'}</td><td class="n">${cnt(X,'doing')||'—'}</td><td class="n muted">${cnt(X,'idle')||'—'}</td><td class="n">${cnt(X,'back')||'—'}</td><td class="n" style="color:${cnt(X,'bad')?'var(--bad)':''}">${cnt(X,'bad')||'—'}</td><td class="n"><b>${pct(ok+cnt(X,'late'),t)}%</b></td></tr>`};
   const types=[...new Set(L.map(it=>it.type))];
-  const det=types.map(t=>{const X=L.filter(it=>it.type===t).sort((x,y)=>x.date-y.date);return `<h4 style="margin:14px 0 4px">${TYPE_NAME[t]||t} <span class="muted" style="font-weight:500">(${X.length} việc · ${cnt(X,'ok')+cnt(X,'late')} đã xong)</span></h4><div class="tw"><table><thead><tr><th>Ngày</th><th>Công việc</th><th>Người làm</th>${t==='truc'?'<th>TA · GV</th>':''}<th>Nộp lúc</th><th>Trạng thái</th></tr></thead><tbody>${X.map(it=>`<tr class="click" data-it="${it.id}"><td>${THU[(it.date.getDay()+6)%7]} ${fd(it.date)}${it.bd?' '+it.bd:''}</td><td><b>${esc(titleOf(it))}</b>${it.nguon?` <span class="chip ng">${NG_ICON[it.nguon]||''} ${esc(it.nguon)}</span>`:''}</td><td>${esc(short(it.lam||'—'))}${it.lamGoc?` <span class="muted" style="font-size:11.5px">(thay ${esc(short(it.lamGoc))})</span>`:''}</td>${t==='truc'?`<td>${pairTag(it)||'—'}</td>`:''}<td class="muted">${it.submitted?fd(it.submitted)+' '+p2(it.submitted.getHours())+':'+p2(it.submitted.getMinutes()):'—'}</td><td>${itemPill(it)}</td></tr>`).join('')}</tbody></table></div>`}).join('');
+  const det=types.map(t=>{const X=L.filter(it=>it.type===t).sort((x,y)=>x.date-y.date);return `<h4 style="margin:14px 0 4px">${TYPE_NAME[t]||t} <span class="muted" style="font-weight:500">(${X.length} việc · ${cnt(X,'ok')+cnt(X,'late')} đã xong)</span></h4><div class="tw"><table><thead><tr><th>Ngày</th><th>Công việc</th><th>Người làm</th>${t==='truc'?'<th>TA · GV</th>':''}<th>Nộp lúc</th><th>Trạng thái</th></tr></thead><tbody>${X.map(it=>`<tr class="click" data-it="${it.id}"><td>${THU[(it.date.getDay()+6)%7]} ${fd(it.date)}${it.bd?' '+it.bd:''}</td><td><b>${esc(titleOf(it))}</b>${it.nguon?` <span class="chip ng">${NG_ICON[it.nguon]||''} ${esc(it.nguon)}</span>`:''}</td><td>${esc(short(it.lam||'—'))}${it.lamGoc||it.thayCho?` <span class="muted" style="font-size:11.5px">(thay ${esc(short(it.lamGoc||it.thayCho))})</span>`:''}</td>${t==='truc'?`<td>${pairTag(it)||'—'}</td>`:''}<td class="muted">${it.submitted?fd(it.submitted)+' '+p2(it.submitted.getHours())+':'+p2(it.submitted.getMinutes()):'—'}</td><td>${itemPill(it)}</td></tr>`).join('')}</tbody></table></div>`}).join('');
   const cmT=cm.length?`<h4 style="margin:14px 0 4px">Rèn chuyên môn <span class="muted" style="font-weight:500">(${cm.length} bài nộp)</span></h4><div class="tw"><table><thead><tr><th>Ngày nộp</th><th>Trợ giảng</th><th>Loại</th><th>Trạng thái</th></tr></thead><tbody>${cm.map(x=>`<tr><td>${fd(x.submitted||x.date)}</td><td>${esc(short(x.lam))}</td><td>${esc(x.loai||'')}</td><td>${cmPill(x)||'—'}</td></tr>`).join('')}</tbody></table></div>`:'';
   const tot=L.length-cnt(L,'idle'),ok=cnt(L,'ok'),late=cnt(L,'late'),bad=cnt(L,'bad'),wait=cnt(L,'wait');
   el.innerHTML=head('Báo cáo',mgr?'Báo cáo tuần: tất cả việc đã làm trong tuần và trạng thái của từng việc.':'Báo cáo tuần của bạn: các việc trong tuần và trạng thái.')+bcSwitch()+
@@ -4968,8 +5008,8 @@ function ltChapterPanel(title,rows,positions,chapters,save){
     if(confirm('Xoá '+ltChName(chapters[index])+'?'))save(chapters.filter((_,i)=>i!==index));
   });
 }
-const ltCanEdit=c=>!!c&&(gvLa(c.gv)||isTop()||(cmManage('lo-trinh')&&cmClass(c)));
-function ltClasses(){const me=ME();return classes().filter(c=>ltPlan(c.ten)||true).filter(c=>isMgr()||isTop()||(cmManage('lo-trinh')&&cmClass(c))||gvLa(c.gv,me)||(c.ta||[]).includes(me)).sort((a,b)=>String(a.khoi).localeCompare(String(b.khoi),'vi',{numeric:true})||a.ten.localeCompare(b.ten,'vi',{numeric:true}))}
+const ltCanEdit=c=>!!c&&(gvLa(c.gv)||nghiLop(c,ME(),'gv')||isTop()||(cmManage('lo-trinh')&&cmClass(c)));
+function ltClasses(){const me=ME();return classes().filter(c=>ltPlan(c.ten)||true).filter(c=>isMgr()||isTop()||(cmManage('lo-trinh')&&cmClass(c))||gvLa(c.gv,me)||(c.ta||[]).includes(me)||nghiLop(c,me)).sort((a,b)=>String(a.khoi).localeCompare(String(b.khoi),'vi',{numeric:true})||a.ten.localeCompare(b.ten,'vi',{numeric:true}))}
 function ltShift(P,from){const t=iso(day0(NOW));P.items.forEach((x,j)=>{if(j>=from&&x.d&&x.d>=t&&!x.pin)x.d=''})}
 function ltEdit(c,i,ins){if(!ltCanEdit(c))return;const before=ltSnap(c);const P=ltEditable(c.ten);const it=ins?{k:`${c.ten}#n${Date.now().toString(36)}`,bai:P.items[i]?.bai||'',nd:'ÔN TẬP',them:true}:P.items[i];
   openMd(`<h3>${ins?'＋ Chèn buổi':'✎ Sửa buổi'} – lộ trình lớp ${esc(c.ten)}</h3><div class="fm">
@@ -5290,10 +5330,10 @@ const SB=BOOT.sb;
 const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const revive=(k,v)=>typeof v==='string'&&ISO_RE.test(v)?new Date(v):v;
 S.notes=S.notes||{};S.settings=S.settings||{};S.deRaw=S.deRaw||{};
-S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
+S.so=S.so||{};S.free=S.free||[];S.vp=S.vp||[];S.nghi=S.nghi||[];S.dx=S.dx||[];S.cmBai=S.cmBai||[];
 const KV_KEYS=['ltTpl','perms','userPerm','cs','manual','deDone','notes','settings','deRaw','lt','qr','hocbu','csAuto','upReq','soPend','cmVid','hsMoi','slq','payLog','pay','ldso','ktTB','cbXL','cbXLarc','deqr','ts','phong','hsDacBiet','ltCh','hmNote','hmDupOk','qlViec','ktThang','ktNote','hs2Mon'];
 const ARR={staff:[()=>STAFF,'ten'],roles:[()=>S.roles,'ten'],kem:[()=>S.kem,'id'],series:[()=>S.series,'id'],projects:[()=>S.projects,'id'],soan:[()=>S.soan,'id'],
-  cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
+  cm:[()=>S.cm,'id'],notif:[()=>S.notif,'nid'],free:[()=>S.free,'id'],vp:[()=>S.vp,'id'],nghi:[()=>S.nghi,'id'],dx:[()=>S.dx,'id'],cmBai:[()=>S.cmBai,'id']};
 const ADMIN_ONLY=k=>/^(staff|roles)\|/.test(k)||k==='kv|perms'||k==='kv|userPerm';
 function collectAll(){
   const out=new Map();const put=(c,id,obj)=>{const j=JSON.stringify(obj,(k,v)=>k==='voFile'||k==='voFiles'||k==='file'?undefined:v);out.set(c+'|'+id,{c,id,j})};
@@ -5303,7 +5343,7 @@ function collectAll(){
   Object.entries(S.sess).forEach(([mk,L])=>L.forEach(s=>put('sess',s.id,{mk,s})));
   Object.entries(S.dt).forEach(([mk,L])=>L.forEach(s=>put('dt',s.id,{mk,s})));
   S.notif.forEach(x=>{if(!x.nid)x.nid=nid('n')});
-  ['kem','series','projects','soan','cm','notif','free','vp','dx','cmBai'].forEach(c=>{const [g,key]=ARR[c];g().forEach(x=>{if(c!=='notif'&&!x[key])x[key]=nid(c);put(c,x[key],x)})});
+  ['kem','series','projects','soan','cm','notif','free','vp','nghi','dx','cmBai'].forEach(c=>{const [g,key]=ARR[c];g().forEach(x=>{if(c!=='notif'&&!x[key])x[key]=nid(c);put(c,x[key],x)})});
   Object.entries(S.so).forEach(([cls,so])=>{soPrune(so);put('so',cls,so)});
   {const G={};Object.entries(S.fb||{}).forEach(([k,v])=>{const c=k.slice(0,k.indexOf('|'));(G[c]??={})[k]=v});Object.entries(G).forEach(([c,o])=>put('fb',c,o))}
   if(typeof ltData==='function')ltData();Object.entries(S.ltc||{}).forEach(([cls,o])=>put('ltc',cls,o));
@@ -5399,7 +5439,7 @@ function loadRecords(recs){
   S.months={};L('classes').sort((a,b)=>(a.i??0)-(b.i??0)).forEach(({mk,c})=>(S.months[mk]??=[]).push(c));
   S.sess={};L('sess').forEach(({mk,s})=>(S.sess[mk]??=[]).push(s));Object.values(S.sess).forEach(A=>A.sort((a,b)=>a.date-b.date));
   S.dt={};L('dt').forEach(({mk,s})=>(S.dt[mk]??=[]).push(s));Object.values(S.dt).forEach(A=>A.sort((a,b)=>a.date-b.date));
-  S.kem=L('kem');S.series=L('series');S.projects=L('projects');S.soan=L('soan');S.cm=L('cm');S.free=L('free');S.vp=L('vp');S.dx=L('dx');S.cmBai=L('cmBai');
+  S.kem=L('kem');S.series=L('series');S.projects=L('projects');S.soan=L('soan');S.cm=L('cm');S.free=L('free');S.vp=L('vp');S.nghi=L('nghi');S.dx=L('dx');S.cmBai=L('cmBai');
   S.notif=L('notif').sort((a,b)=>b.at-a.at);
   S.so={};(G.so||[]).forEach(({id,o})=>S.so[id]=o);
   S.fb={};(G.fb||[]).forEach(({o})=>Object.assign(S.fb,o||{}));
@@ -6248,7 +6288,11 @@ function luong(){const lop=[],gv={},hs=[];
     let buoi=0,thu=0,n=0;const day=(so.days||[]).filter(Boolean).length;
     (so.st||[]).concat((so.quit||[]).map(q=>q.st)).forEach(st=>{const d=dem(st);if(!d.co)return;const hp=st.hocPhi!==undefined&&st.hocPhi!==''&&!isNaN(+st.hocPhi)?+st.hocPhi:hpL;n++;buoi+=d.co;thu+=d.co*hp;hs.push({cls,vl:vlOf(st),ten:fullN(st),co:d.co,vang:d.vang+d.phep,hp,tien:d.co*hp})});
     const l={cls,gv:g,tl,hp:hpL,day,n,buoi,thu,luong:thu*tl/100};lop.push(l);
-    const G=gv[g]??={gv:g,tl,lop:0,buoi:0,thu:0,luong:0};G.lop++;G.buoi+=buoi;G.thu+=thu;G.luong+=l.luong});
+    const G=gv[g]??={gv:g,tl,lop:0,buoi:0,thu:0,luong:0};G.lop++;G.buoi+=buoi;G.thu+=thu;G.luong+=l.luong;
+    // buổi đứng lớp thay (giáo viên xin nghỉ): chuyển học phí buổi đó sang người dạy thay, tính theo tỉ lệ của người dạy thay
+    nghiBuoiGv(c,so).forEach(({i,to})=>{let b=0,t=0;(so.st||[]).concat((so.quit||[]).map(q=>q.st)).forEach(st=>{const a=st.att?.[i];if(a!=='x'&&a!=='xm')return;b++;t+=st.hocPhi!==undefined&&st.hocPhi!==''&&!isNaN(+st.hocPhi)?+st.hocPhi:hpL});if(!b)return;
+      const tl2=Q.tl[to]!==undefined&&Q.tl[to]!==''?+Q.tl[to]:+Q.tlChung,H=gv[to]??={gv:to,tl:tl2,lop:0,buoi:0,thu:0,luong:0};
+      G.buoi-=b;G.thu-=t;G.luong-=t*tl/100;H.buoi+=b;H.thu+=t;H.luong+=t*tl2/100;l.luong+=t*(tl2-tl)/100;(l.thay??=[]).push({to,b,t})})});
   lop.sort((a,b)=>a.cls.localeCompare(b.cls,'vi',{numeric:true}));const G=Object.values(gv).sort((a,b)=>b.luong-a.luong);
   return{lop,gv:G,hs,tong:G.reduce((t,x)=>({buoi:t.buoi+x.buoi,thu:t.thu+x.thu,luong:t.luong+x.luong}),{buoi:0,thu:0,luong:0})}}
 VIEWS['hoc-phi-luong']=safe(el=>{
@@ -8801,7 +8845,7 @@ function hmUndo(h){
 if(!S.qlViec||typeof S.qlViec!=='object'||Array.isArray(S.qlViec))S.qlViec={};
 const qlN=s=>String(s||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim();
 const qlAll=(me=ME())=>isAdmin(me)||has(me,'Trưởng phòng quản lý');
-const qlLop=(me=ME())=>{const C=classes();if(qlAll(me))return C;return C.filter(c=>qlN(c.ql)===qlN(me))};
+const qlLop=(me=ME())=>{const C=classes();if(qlAll(me))return C;return C.filter(c=>qlN(c.ql)===qlN(me)||nghiLop(c,me))};
 const QL_LOAI={chuaMa:'Chưa có mã HS',matDong:'Không có trong sổ',trung:'Trùng tên trong sổ',xoaTen:'Xoá tên bị thêm lại',sheet:'Sửa trên Google Sheet',khac:'Việc khác'};
 function qlTasksAll(me=ME(),withDone=false){
   const C=qlLop(me),names=new Set(C.map(c=>c.ten)),out=[];
@@ -12481,7 +12525,7 @@ let syncTsSourceFromManagement;
     const me=actor();
     if(isTop()||isAdmin()||has(me,'Giám đốc')||has(me,'Trưởng phòng quản lý'))return true;
     if(isQL()||has(me,'Nhân sự quản lý'))return isUqFor(c.gv,me)||normalize(c.ql)===normalize(me);
-    return gvLa(c.gv,me)||c.ta.includes(me)||sessions().some(s=>s.cls===c.id&&s.lam===me);
+    return gvLa(c.gv,me)||c.ta.includes(me)||trucLop(c,me);
   }
 
   function pending(onlyClass){
@@ -16579,7 +16623,7 @@ function soAttendanceDate(so,i){
       clsById(it.cls)?.ten||TYPE_NAME.truc;
     return titleOf(it).replace(new RegExp(' · buổi '+fd(it.date)+'$'),'');
   };
-  const getTeacher=it=>(S.months[monthOf(it.date)]||[]).find(c=>c.id===it.cls)?.gv||gvOf(it);
+  const getTeacher=it=>it.gvThay||(S.months[monthOf(it.date)]||[]).find(c=>c.id===it.cls)?.gv||gvOf(it);
   const addLegacyViolation=addVp;
   addVp=function(v){
     if(edits()[changeKey(v)]?.j===null)return;
@@ -17678,7 +17722,7 @@ try{rerender()}catch(e){}
     const me = ME();
     return clsInScope(c, new Set(values)) || (values.includes('own') && (
       c.gv === me || c.ta.includes(me) || c.ql === me || isUqFor(c.gv, me) ||
-      sessions().some(s => s.cls === c.id && s.lam === me)
+      trucLop(c, me)
     ));
   }
 
@@ -18377,7 +18421,7 @@ try{rerender()}catch(e){}
     const me = ME();
     return books.filter(c => clsInScope(c, scope) || (scope.has('own') &&
       (c.gv === me || c.ta.includes(me) || c.ql === me || isUqFor(c.gv, me) ||
-        sessions().some(s => s.cls === c.id && s.lam === me))));
+        trucLop(c, me))));
   }
 
   const byName = (a, b) => a.localeCompare(b, 'vi', {numeric: true});
@@ -19324,6 +19368,245 @@ try{rerender()}catch(e){}
     heading.after(note);
     return result;
   };
+})();
+
+}
+
+{
+/* ===== XIN NGHỈ & BÀN GIAO VIỆC (22/12): xin nghỉ → chọn người nhận từng việc → người nhận đồng ý → duyệt → việc, quyền xem, báo cáo và công chuyển sang người làm thay ===== */
+(()=>{
+const LOAI=['Nghỉ phép','Nghỉ ốm','Việc gia đình','Lịch học / thi','Khác'];
+const CA=[['ngay','Cả ngày','00:00','23:59'],['s','Sáng','00:00','12:00'],['c','Chiều','12:00','18:00'],['t','Tối','18:00','23:59'],['gio','Theo giờ','','']];
+const HAN_GAP=24*36e5; // báo trước dưới 24 giờ: gắn nhãn "Báo gấp"
+const css=document.createElement('style');css.textContent=`
+.lvt .fs.nghi,.lvme .fs.nghi,.fs.nghi{background:#E9E4F5!important;color:#4B3685!important;border-radius:5px!important;font-weight:600}
+.ngc{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:12px 14px;margin-bottom:10px}
+.ngc .ngh{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.ngc .ngh b{font-size:15px}
+.ngt{width:100%;border-collapse:collapse;margin-top:8px}.ngt td,.ngt th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}.ngt th{font-size:12px;color:var(--muted);font-weight:600}
+.ngt tr:last-child td{border-bottom:0}.ngt .w{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ngb{background:#F1EAFB;border:1px solid #D9CCF2;color:#3D2873;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+#md .ngt select.f{width:100%;min-width:190px}#md .ngy{font-size:12px;color:var(--muted);margin-top:3px}
+@media(max-width:600px){.ngt thead{display:none}.ngt tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}.ngt td{display:block;border:0;padding:2px 0}.ngt .w{white-space:normal}}`;
+document.head.append(css);
+
+const me_=()=>ME(),q=s=>document.querySelector('#md '+s),luu=()=>schedulePersistSafe();
+const act=n=>byName[n]&&byName[n].tt!=='Ngưng hoạt động';
+const laGV=n=>(byName[n]?.vt||[]).includes('Giáo viên')&&!(byName[n]?.vt||[]).includes('Trợ giảng');
+const laQL=n=>(byName[n]?.vt||[]).some(v=>['Quản lý','Nhân sự quản lý','Trưởng phòng quản lý'].includes(v));
+const phongN=n=>window.phongOf?.(byName[n])||'';
+const canPhu=n=>laQL(n)||(!laGV(n)&&!TAs.includes(n)); // phòng quản lý, tuyển sinh…: việc không chia theo ca nên cần 1 người phụ trách thay
+const duyetDuoc=(L,me=me_())=>L.who===me?isTop(me):isAdmin(me)||(isCmLead(me)&&cmPerson(L.who))||
+  (has(me,'Trưởng phòng quản lý')&&!laGV(L.who)&&!isAdmin(L.who)&&phongN(L.who)!=='TS')||(has(me,'Trưởng phòng tuyển sinh')&&phongN(L.who)==='TS');
+const nguoiDuyet=L=>STAFF.filter(s=>act(s.ten)&&s.ten!==L.who&&((s.vt||[]).some(v=>['Quản trị cấp cao','Chủ tịch'].includes(v))||duyetDuoc(L,s.ten)&&!isAdmin(s.ten))).map(s=>s.ten);
+const quaNgay=L=>L.st==='cho'&&L.den<NOW;
+const xong=L=>(!L.phu||L.phuOk===true)&&L.bg.every(b=>b.to&&b.ok===true);
+const tuChoi=L=>L.phuOk===false||L.bg.some(b=>b.ok===false);
+const khoang=L=>{const h1=ft(L.tu),h2=ft(L.den),mot=+day0(L.tu)===+day0(L.den),ngay=h1==='00:00'&&h2==='23:59';
+  if(mot){const c=CA.find(c=>c[2]===h1&&c[3]===h2);return (c&&c[0]!=='ngay'?c[1]+' ':ngay?'':`${h1}–${h2} `)+`${THU_FULL[thuOf(L.tu)]} ${fd(L.tu)}`}
+  return `${ngay?'':h1+' '}${fd(L.tu)} – ${ngay?'':h2+' '}${fd(L.den)}`};
+const trangThai=L=>L.st==='duyet'?(L.den<NOW?['idle','Đã nghỉ xong']:L.tu<=NOW?['ok','Đang nghỉ']:['ok','Đã duyệt']):L.st==='tuchoi'?['bad','Không duyệt']:L.st==='huy'?['idle','Đã huỷ']:quaNgay(L)?['idle','Quá ngày, chưa duyệt']:tuChoi(L)?['back','Có người từ chối, cần chọn lại']:xong(L)?['wait','Chờ duyệt']:['doing','Chờ người nhận đồng ý'];
+const tt=L=>{const [k,t]=trangThai(L);return `<span class="pill s-${k}">${t}</span>`};
+const ttB=(L,b)=>b.ok===true?'<span class="pill s-ok">✓ Đã nhận</span>':b.ok===false?`<span class="pill s-bad">Từ chối</span>${b.ly?`<div class="ngy">${esc(b.ly)}</div>`:''}`:'<span class="pill s-doing">Chờ đồng ý</span>';
+const loaiB=b=>b.k==='gv'?'Đứng lớp':TYPE_NAME[b.type]||'';
+const gioB=b=>`${THU[(new Date(b.date).getDay()+6)%7]} ${fd(new Date(b.date))}${b.bd?` ${b.bd}–${b.kt}`:''}`;
+
+/* ----- việc phải bàn giao trong thời gian nghỉ ----- */
+function viecCua(who,tu,den){
+  const out=[];
+  allItems().forEach(it=>{
+    if(!it.date||it.type==='renluyen'||it.type==='chuyenmon'||xoaCho(it))return; // rèn chuyên môn là chỉ tiêu cá nhân, không bàn giao
+    const a=it.type==='soande'?hanOf(it):it.bd?at(it.date,it.bd):day0(it.date);if(!a)return;
+    const b=it.type==='soande'?new Date(+a+1):it.bd&&it.kt?caKetThuc(it.date,it.bd,it.kt):addD(day0(it.date),1);
+    if(!(a<den&&tu<b))return;
+    const lam=it.lam===who,s=st(it);
+    if(it.type==='truc'&&gvOf(it)===who&&it.date>=GV_START&&!it.gvr?.at&&(gvApplies(it)||lam&&!it.submitted&&!done(s)))out.push(dong(it,'gv'));
+    else if(lam&&!it.submitted&&!done(s)&&!['Chờ duyệt','Quá hạn'].includes(s))out.push(dong(it,'lam'))});
+  return out.sort((x,y)=>x.date-y.date||String(x.bd).localeCompare(String(y.bd)))}
+const dong=(it,k)=>({id:it.id+'|'+k,it:it.id,k,type:it.type,to:'',ok:null,lop:it.type==='truc'?clsById(it.cls)?.ten||'':'',ten:titleOf(it),date:new Date(it.date),bd:it.bd||'',kt:it.kt||''});
+const sot=L=>L.st==='duyet'&&L.den>=NOW?viecCua(L.who,L.tu>NOW?L.tu:NOW,L.den).filter(b=>!L.bg.some(x=>x.id===b.id&&x.ok&&x.to!==L.who)):[];
+
+/* ----- gợi ý người nhận: đúng việc được làm, không trùng ca, ưu tiên người đang rảnh ----- */
+function ungVien(who,b,tu,den){
+  const it=findItem(b.it);if(!it)return[];
+  const p=it.type==='giasu'?S.projects.find(p=>p.id===it.pid):null;
+  let P=b.k==='gv'?GVs:p?.v2?[...new Set([...TAs,...GVs])]:TAs;
+  const job=it.type==='truc'?'truc':it.type==='giasu'?'giasu':it.type==='soande'?'soande':kemJob(it.type,(it.hs||[]).filter(h=>h.ten).length||1,kemHinh(it));
+  const hinh=it.type==='truc'?clsById(it.cls)?.hinh:it.type==='giasu'?(it.hinh||p?.hinh):it.type==='soande'?'':kemHinh(it);
+  const C=b.lop&&classes().find(c=>c.ten===b.lop);
+  return P.filter(n=>n!==who&&act(n)).map(n=>{
+    let khong='',nhac='',diem=0;const d=new Date(b.date);
+    if(b.k!=='gv'&&p?.loai!=='ontap'&&!canJob(n,job))khong=jobWhy(n,job);
+    if(!khong&&b.bd&&dangNghi(n,d,b.bd,b.kt))khong='cũng đang nghỉ';
+    if(!khong&&b.bd){const x=timedTasks(n,d).find(x=>x.id!==b.it&&ovl(x.bd,x.kt,b.bd,b.kt));
+      if(x){const t=`trùng ${lvLb(x)} lúc ${x.bd}`;if(b.k==='lam'&&it.type==='truc'&&x.type==='truc'&&!x._gv){nhac=t;diem=-3}else khong=t}
+      else{const sl=slotsOn(n,d).filter(s=>s.bd<=b.bd&&s.kt>=b.kt);if(!sl.length){nhac='chưa đăng ký rảnh giờ này'}else if(hinh==='Offline'&&sl.every(s=>s.hinh==='Online')){nhac='chỉ rảnh Online'}else{nhac='đang rảnh';diem=2}}}
+    if(C&&((C.ta||[]).includes(n)||C.gv===n)){diem+=1;nhac=[nhac,'cùng lớp'].filter(Boolean).join(', ')}
+    return{n,khong,nhac,diem:khong?-9:diem}}).sort((a,b)=>b.diem-a.diem||a.n.localeCompare(b.n,'vi'))}
+const chonNguoi=(id,U,v)=>`<select class="f" data-ngto="${esc(id)}" aria-label="Người nhận việc"><option value="">Chọn người nhận</option>${U.map(u=>`<option value="${esc(u.n)}" ${u.n===v?'selected':''} ${u.khong&&u.n!==v?'disabled':''}>${esc(u.n)}${u.khong||u.nhac?` (${esc(u.khong||u.nhac)})`:''}</option>`).join('')}</select>`;
+const phuUV=who=>STAFF.filter(s=>s.ten!==who&&act(s.ten)&&(canPhu(who)?(laQL(who)?laQL(s.ten):phongN(s.ten)===phongN(who)):laGV(who)?GVs.includes(s.ten):TAs.includes(s.ten)||GVs.includes(s.ten))).map(s=>s.ten).sort((a,b)=>a.localeCompare(b,'vi'));
+
+/* ----- đơn xin nghỉ ----- */
+function donModal(who0){
+  const mgr=isMgr()||isCmLead(),F={who:who0||me_(),d1:iso(NOW),d2:iso(NOW),ca:'ngay',bd:'18:00',kt:'21:30',to:{},phu:''};let R=[];
+  const nguoi=STAFF.filter(s=>act(s.ten)&&(s.ten===me_()||duyetDuoc({who:s.ten}))).map(s=>s.ten).sort((a,b)=>a.localeCompare(b,'vi'));
+  openMd(`<h3>Xin nghỉ và bàn giao việc</h3><div class="fm">
+    ${mgr&&nguoi.length>1?`<label class="full">Người nghỉ<select class="f" id="ng_who">${opts(nguoi,F.who)}</select></label>`:''}
+    <label>Từ ngày<input class="f" type="date" id="ng_d1" min="${iso(NOW)}" value="${F.d1}"></label><label>Đến hết ngày<input class="f" type="date" id="ng_d2" min="${iso(NOW)}" value="${F.d2}"></label>
+    <div class="fld full" id="ng_caW"><span>Nghỉ</span><div class="seg rad" role="radiogroup">${CA.map(c=>`<label><input type="radio" name="ng_ca" value="${c[0]}" ${c[0]===F.ca?'checked':''}><span>${c[1]}</span></label>`).join('')}</div></div>
+    <div class="full row" id="ng_gio" style="display:none">${timeIn('ng_bd',F.bd,'class="f" aria-label="Nghỉ từ giờ"')}<span>đến</span>${timeIn('ng_kt',F.kt,'class="f" aria-label="Nghỉ đến giờ"')}</div>
+    <label>Loại nghỉ<select class="f" id="ng_loai">${opts(LOAI,LOAI[0])}</select></label>
+    <label>Lý do<input class="f" id="ng_ly" maxlength="200" placeholder="VD: Thi cuối kỳ ở trường"></label>
+    <label class="full">Ghi chú cho người làm thay<textarea class="f" id="ng_gc" rows="2" maxlength="500" placeholder="VD: Lớp đang ôn chương Sóng, nhớ thu BTVN đầu giờ"></textarea></label></div>
+    <div id="ng_viec"></div><div id="ng_err" role="alert" style="color:var(--bad);font-weight:600"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Gửi đơn</button></div>`,false);
+  $('#md').classList.add('wide');
+  const kh=()=>{const mot=F.d1===F.d2,c=CA.find(c=>c[0]===F.ca),D=s=>new Date(s+'T00:00');if(!F.d1||!F.d2)return null;
+    if(!mot||F.ca==='ngay')return{tu:D(F.d1),den:at(D(F.d2),'23:59')};
+    const [a,b]=F.ca==='gio'?[F.bd,F.kt]:[c[2],c[3]];return{tu:at(D(F.d1),a),den:at(D(F.d1),b)}};
+  const ve=()=>{const k=kh(),mot=F.d1===F.d2;q('#ng_caW').style.display=mot?'':'none';q('#ng_gio').style.display=mot&&F.ca==='gio'?'':'none';
+    if(!k||k.den<=k.tu){R=[];q('#ng_viec').innerHTML='';return}
+    R=viecCua(F.who,k.tu,k.den);const PH=phuUV(F.who),can=canPhu(F.who);
+    const U=new Map(R.map(b=>[b.id,ungVien(F.who,b,k.tu,k.den)]));const chung=[...new Set(R.flatMap(b=>U.get(b.id).filter(u=>!u.khong).map(u=>u.n)))].sort((a,b)=>a.localeCompare(b,'vi'));
+    R.forEach(b=>{const v=F.to[b.id];if(v&&U.get(b.id).some(u=>u.n===v&&!u.khong))b.to=v});
+    q('#ng_viec').innerHTML=`${can?`<label class="fld">Người phụ trách thay<select class="f" id="ng_phu"><option value="">Chọn người</option>${opts(PH,F.phu)}</select><span style="font-weight:400">Trong thời gian nghỉ, người này thấy và xử lý được các lớp, báo cáo chờ duyệt của ${F.who===me_()?'bạn':esc(short(F.who))}.</span></label>`:''}
+      ${R.length?`<div class="row" style="justify-content:space-between;margin-top:6px"><b>${R.length} việc cần bàn giao</b>${R.length>1?`<label class="row" style="font-size:12.5px;font-weight:600">Giao hết cho<select class="f" id="ng_all"><option value="">Chọn người</option>${opts(chung,'')}</select></label>`:''}</div>
+      <table class="ngt"><thead><tr><th>Thời gian</th><th>Việc</th><th>Người nhận</th></tr></thead><tbody>${R.map(b=>`<tr><td class="w">${gioB(b)}</td><td><b>${esc(b.ten)}</b><div class="ngy" style="margin:0">${loaiB(b)}</div></td><td>${chonNguoi(b.id,U.get(b.id),b.to)}</td></tr>`).join('')}</tbody></table>`:
+      `<div class="muted">Không có ca nào được giao trong thời gian này${can?'.':' nên không cần bàn giao.'}</div>`}`;
+    if(q('#ng_phu'))q('#ng_phu').onchange=e=>F.phu=e.target.value;
+    q('#ng_viec').querySelectorAll('[data-ngto]').forEach(s=>s.onchange=()=>{F.to[s.dataset.ngto]=s.value;R.find(b=>b.id===s.dataset.ngto).to=s.value});
+    if(q('#ng_all'))q('#ng_all').onchange=e=>{const n=e.target.value;if(!n)return;let sotN=0;R.forEach(b=>{const u=U.get(b.id).find(u=>u.n===n);if(u&&!u.khong)F.to[b.id]=n;else sotN++});ve();if(sotN)toast(`${short(n)} không nhận được ${sotN} việc (trùng ca hoặc ngoài phạm vi). Chọn người khác cho các việc đó.`)}};
+  if(q('#ng_who'))q('#ng_who').onchange=e=>{F.who=e.target.value;F.to={};F.phu='';ve()};
+  q('#ng_d1').onchange=e=>{F.d1=e.target.value;if(F.d2<F.d1){F.d2=F.d1;q('#ng_d2').value=F.d1}ve()};q('#ng_d2').onchange=e=>{F.d2=e.target.value;if(F.d2<F.d1){F.d2=F.d1;q('#ng_d2').value=F.d1}ve()};
+  $$('#md [name=ng_ca]').forEach(r=>r.onchange=()=>{F.ca=r.value;ve()});['bd','kt'].forEach(k=>q('#ng_'+k).onchange=e=>{F[k]=e.target.value;ve()});
+  ve();$('#x').onclick=closeMd;q('#ng_ly').oninput=()=>{q('#ng_err').textContent=''};
+  $('#ok').onclick=()=>{const k=kh(),err=t=>{q('#ng_err').textContent=t};
+    if(!k||k.den<=k.tu)return err('Giờ kết thúc phải sau giờ bắt đầu.');if(k.den<NOW)return err('Thời gian nghỉ đã qua.');
+    const ly=q('#ng_ly').value.trim();if(!ly)return err('Nhập lý do nghỉ.');
+    if(S.nghi.some(L=>L.who===F.who&&['cho','duyet'].includes(L.st)&&nghiGiaoNhau(L,k.tu,k.den)))return err('Đã có đơn nghỉ trùng thời gian này.');
+    if(canPhu(F.who)&&!F.phu)return err('Chọn người phụ trách thay.');
+    const thieu=R.filter(b=>!b.to).length;if(thieu)return err(`Còn ${thieu} việc chưa có người nhận.`);
+    const L={id:nid('ng'),who:F.who,...k,loai:q('#ng_loai').value,lyDo:ly,gc:q('#ng_gc').value.trim(),st:'cho',phu:canPhu(F.who)?F.phu:'',phuOk:null,bg:R.map(b=>({...b})),by:me_(),at:new Date(NOW),log:[]};
+    if(L.phu===me_())L.phuOk=true;L.bg.forEach(b=>{if(b.to===me_())b.ok=true});
+    ghi(L,'Gửi đơn');S.nghi.unshift(L);
+    nguoiNhan(L).forEach(n=>notify(n,`${short(L.who)} nhờ bạn làm thay ${khoang(L)}. Vào mục Xin nghỉ để đồng ý hoặc từ chối.`));
+    if(L.who!==me_())notify(L.who,`${short(me_())} đã tạo đơn nghỉ ${khoang(L)} cho bạn.`);
+    if(xong(L))baoDuyet(L);closeMd();rerender();toast(nguoiNhan(L).length?'Đã gửi đơn, chờ người nhận đồng ý':'Đã gửi đơn, chờ duyệt')}}
+const nguoiNhan=L=>[...new Set([L.phu&&L.phuOk==null?L.phu:'',...L.bg.filter(b=>b.ok==null).map(b=>b.to)].filter(Boolean))];
+const ghi=(L,t)=>(L.log??=[]).push({at:new Date(NOW),by:me_(),t});
+const baoDuyet=L=>nguoiDuyet(L).forEach(n=>notify(n,`Đơn nghỉ của ${short(L.who)} (${khoang(L)}) đã đủ người nhận việc, chờ bạn duyệt.`));
+
+/* ----- người nhận trả lời ----- */
+const cuaToi=(L,me=me_())=>L.st==='cho'&&!quaNgay(L)&&((L.phu===me&&L.phuOk==null)||L.bg.some(b=>b.to===me&&b.ok==null));
+function traLoi(L,ids,ok,ly=''){const me=me_();if(!cuaToi(L))return;
+  if(ok){const v=L.bg.filter(b=>ids.includes(b.id)&&b.to===me).map(b=>[b,ungVien(L.who,b,L.tu,L.den).find(u=>u.n===me)]).find(([,u])=>u?.khong);if(v){toast(`Không nhận được ${v[0].ten}: ${v[1].khong}`);return}}
+  L.bg.forEach(b=>{if(b.to===me&&b.ok==null&&ids.includes(b.id)){b.ok=ok;b.at=new Date(NOW);if(ly)b.ly=ly}});
+  if(L.phu===me&&L.phuOk==null&&ids.includes('phu')){L.phuOk=ok;if(ly)L.phuLy=ly}
+  ghi(L,ok?'Đồng ý làm thay':'Từ chối làm thay'+(ly?': '+ly:''));
+  notify(L.who,ok?`${short(me)} đồng ý làm thay bạn (${khoang(L)}).`:`${short(me)} không nhận làm thay (${khoang(L)})${ly?': '+ly:''}. Bạn cần chọn người khác.`);
+  if(ok&&xong(L))baoDuyet(L);luu();closeMd();rerender();toast(ok?'Đã nhận việc. Đơn được duyệt thì việc mới chuyển sang bạn.':'Đã từ chối')}
+
+/* ----- duyệt, không duyệt, huỷ, đổi người ----- */
+function duyet(L,gap){if(!duyetDuoc(L)||L.st!=='cho'||quaNgay(L))return;
+  if(!xong(L)&&!gap)return;if(L.bg.some(b=>!b.to)||L.phu===''&&canPhu(L.who)){toast('Còn việc chưa có người nhận');return}
+  // việc phát sinh sau khi gửi đơn → phải có người nhận rồi mới duyệt
+  const moi=viecCua(L.who,L.tu>NOW?L.tu:NOW,L.den).filter(b=>!L.bg.some(x=>x.id===b.id));
+  if(moi.length){L.bg.push(...moi);luu();chiTiet(L);toast(`Có ${moi.length} việc mới được giao sau khi gửi đơn. Chọn người nhận rồi duyệt.`);return}
+  L.bg.forEach(b=>b.ok=true);if(L.phu)L.phuOk=true;
+  L.st='duyet';L.duyet=me_();L.duyetAt=new Date(NOW);const hong=L.bg.filter(b=>!nghiGan(L,b));
+  ghi(L,gap?'Duyệt gấp (chưa chờ đủ người nhận đồng ý)':'Duyệt');
+  notify(L.who,`Đơn nghỉ ${khoang(L)} của bạn đã được duyệt. Việc đã chuyển cho người nhận.`);
+  [...new Set([L.phu,...L.bg.map(b=>b.to)].filter(Boolean))].forEach(n=>{const k=L.bg.filter(b=>b.to===n).length;notify(n,`Bạn làm thay ${short(L.who)} (${khoang(L)})${k?`: ${k} việc`:''}. Báo cáo và công các việc này tính cho bạn.`)});
+  luu();closeMd();rerender();toast(hong.length?`Đã duyệt. ${hong.length} việc không chuyển được vì đã báo cáo hoặc đã đổi người.`:'Đã duyệt, việc đã chuyển cho người làm thay')}
+function huy(L,st_,ly){const cu=L.st;let n=0;if(cu==='duyet')L.bg.forEach(b=>{if(nghiTra(L,b))n++});
+  L.st=st_;if(ly)L.lyTC=ly;ghi(L,st_==='tuchoi'?'Không duyệt: '+ly:cu==='duyet'?`Huỷ đơn, trả ${n} việc chưa làm`:'Huỷ đơn');
+  if(st_==='tuchoi')notify(L.who,`Đơn nghỉ ${khoang(L)} không được duyệt: ${ly}`);
+  else [...new Set([L.who,L.phu,...L.bg.map(b=>b.to)].filter(Boolean))].forEach(x=>notify(x,`Đơn nghỉ của ${short(L.who)} (${khoang(L)}) đã huỷ.${cu==='duyet'?' Việc chưa làm trở về '+short(L.who)+'.':''}`));
+  luu();closeMd();rerender();toast(cu==='duyet'?`Đã huỷ, trả ${n} việc chưa làm về ${short(L.who)}`:'Đã cập nhật đơn')}
+function doiNguoi(L,b,to){const cu=b.to;if(to===cu)return;
+  if(L.st==='duyet'){if(cu&&b.ok&&!nghiTra(L,b)){toast('Việc này đã báo cáo hoặc đã đổi ở chỗ khác, không đổi được');chiTiet(L);return}
+    b.to=to;b.ok=true;delete b.ly;if(!nghiGan(L,b)){toast('Không chuyển được việc này');return}
+    if(cu)notify(cu,`${b.ten} đã chuyển cho ${short(to)}, bạn không cần làm thay việc này nữa.`);notify(to,`Bạn được giao làm thay ${short(L.who)}: ${b.ten}. Báo cáo và công tính cho bạn.`)}
+  else{b.to=to;b.ok=to===me_()?true:null;delete b.ly;notify(to,`${short(L.who)} nhờ bạn làm thay ${b.ten}. Vào mục Xin nghỉ để đồng ý hoặc từ chối.`)}
+  ghi(L,`${b.ten}: ${cu?short(cu)+' → ':''}${short(to)}`);luu();rerender();chiTiet(L)}
+
+function chiTiet(L){const me=me_(),chu=L.who===me||L.by===me,dk=duyetDuoc(L),song=!quaNgay(L)&&L.den>=NOW;
+  if(dk||chu)sot(L).forEach(b=>{if(!L.bg.some(x=>x.id===b.id))L.bg.push(b)});
+  const sua=b=>song&&(L.st==='cho'?(dk||chu)&&b.ok!==true||dk:L.st==='duyet'&&dk&&(()=>{const it=findItem(b.it);return it&&!it.submitted&&!done(st(it))&&!it.gvr?.at})());
+  const cho=L.bg.filter(b=>b.to===me&&b.ok==null),phuCho=L.phu===me&&L.phuOk==null,nhan=cuaToi(L),phuSua=song&&L.phu&&L.st==='cho'&&(dk||chu)&&L.phuOk!==true;
+  openMd(`<div class="row" style="padding-right:34px"><h3>${esc(L.who)} nghỉ ${khoang(L)}</h3>${tt(L)}</div>
+   <div class="muted" style="font-size:13px">${chu||dk?`${esc(L.loai)}: ${esc(L.lyDo)} · `:''}Gửi ${ft(L.at)} ${fd(L.at)}${L.by!==L.who?' bởi '+esc(short(L.by)):''}${L.duyet?` · ${esc(short(L.duyet))} duyệt ${ft(L.duyetAt)} ${fd(L.duyetAt)}`:''}${gapN(L)}</div>
+   ${L.gc?`<div class="box" style="white-space:pre-wrap">${esc(L.gc)}</div>`:''}${L.lyTC?`<div class="flag"><b>Không duyệt:</b> ${esc(L.lyTC)}</div>`:''}
+   ${L.phu?`<div class="row"><span>Phụ trách thay: <b>${esc(L.phu)}</b></span>${ttB(L,{ok:L.phuOk,ly:L.phuLy})}${phuSua?`<select class="f" id="ng_phu2"><option value="">Đổi người</option>${opts(phuUV(L.who).filter(n=>n!==L.phu),'')}</select>`:''}</div>`:''}
+   ${L.bg.length?`<table class="ngt"><thead><tr><th>Thời gian</th><th>Việc</th><th>Người nhận</th><th>Trạng thái</th></tr></thead><tbody>${L.bg.map(b=>{const it=findItem(b.it);return `<tr><td class="w">${gioB(b)}</td><td><b>${esc(b.ten)}</b><div class="ngy" style="margin:0">${loaiB(b)}</div></td><td>${sua(b)?chonNguoi(b.id,ungVien(L.who,b,L.tu,L.den),b.to):esc(b.to||'Chưa có')}</td><td>${!b.to?'<span class="pill s-bad">Chưa có người</span>':L.st==='duyet'&&it?itemPill(it):ttB(L,b)}</td></tr>`}).join('')}</tbody></table>`:L.phu?'':'<div class="muted">Không có việc cần bàn giao.</div>'}
+   ${nhan||(dk&&L.st==='cho'&&song)?`<label class="fld">Lý do (bắt buộc khi ${nhan?'từ chối':'không duyệt'})<input class="f" id="ng_ly2" maxlength="200"></label>`:''}
+   ${(L.log||[]).length?`<details><summary class="muted" style="cursor:pointer">Lịch sử đơn</summary>${L.log.map(g=>`<div class="muted" style="font-size:12.5px">${ft(g.at)} ${fd(g.at)} · ${esc(short(g.by))}: ${esc(g.t)}</div>`).join('')}</details>`:''}
+   <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Đóng</button>
+    ${(L.st==='cho'||L.st==='duyet'&&song)&&(chu||dk&&L.st==='duyet')?`<button class="btn danger" id="ng_huy">${L.st==='duyet'&&L.tu<=NOW?'Đi làm lại sớm':'Huỷ đơn'}</button>`:''}
+    ${nhan?`<button class="btn" id="ng_no">Từ chối</button><button class="btn pri" id="ng_yes">Đồng ý làm thay${cho.length?` ${cho.length} việc`:''}</button>`:''}
+    ${dk&&L.st==='cho'&&song?`<button class="btn" id="ng_kd">Không duyệt</button>${xong(L)?'<button class="btn pri" id="ng_d">Duyệt</button>':'<button class="btn" id="ng_dg">Duyệt gấp</button>'}`:''}</div>`,false);
+  $('#md').classList.add('wide');$('#x').onclick=closeMd;
+  const ly=()=>{const i=q('#ng_ly2'),v=i.value.trim();if(!v){i.style.borderColor='var(--bad)';i.focus();toast('Nhập lý do trước')}return v};
+  const hai=(id,t,fn)=>{const b=q(id);if(!b)return;let a=false;b.onclick=()=>{if(!a){a=true;b.textContent=t;return}fn()}};
+  $('#md').querySelectorAll('[data-ngto]').forEach(s=>s.onchange=()=>{if(s.value)doiNguoi(L,L.bg.find(b=>b.id===s.dataset.ngto),s.value)});
+  if(q('#ng_phu2'))q('#ng_phu2').onchange=e=>{const n=e.target.value;if(!n)return;L.phu=n;L.phuOk=n===me?true:null;delete L.phuLy;ghi(L,'Đổi người phụ trách thay: '+short(n));notify(n,`${short(L.who)} nhờ bạn phụ trách thay ${khoang(L)}. Vào mục Xin nghỉ để đồng ý hoặc từ chối.`);luu();rerender();chiTiet(L)};
+  const ids=[...cho.map(b=>b.id),...(phuCho?['phu']:[])];
+  if(q('#ng_yes'))q('#ng_yes').onclick=()=>traLoi(L,ids,true);if(q('#ng_no'))q('#ng_no').onclick=()=>{const v=ly();if(v)traLoi(L,ids,false,v)};
+  if(q('#ng_d'))q('#ng_d').onclick=()=>duyet(L);hai('#ng_dg','Bấm lần nữa: duyệt khi chưa đủ người đồng ý',()=>duyet(L,true));
+  if(q('#ng_kd'))q('#ng_kd').onclick=()=>{const v=ly();if(v)huy(L,'tuchoi',v)};hai('#ng_huy','Bấm lần nữa để xác nhận',()=>huy(L,'huy'))}
+const gapN=L=>L.tu-L.at<HAN_GAP?' · <b style="color:var(--late)">Báo gấp dưới 24 giờ</b>':'';
+
+/* ----- trang Xin nghỉ ----- */
+const NG={x:'sap'};
+const the=L=>{const me=me_(),n=L.bg.filter(b=>b.ok===true).length,R=[...new Set([L.phu,...L.bg.map(b=>b.to)].filter(Boolean))],S0=(duyetDuoc(L)||L.who===me)?sot(L).length:0;
+  return `<div class="ngc"><div class="ngh"><b>${esc(L.who)}</b><span>${khoang(L)}</span>${tt(L)}<button class="btn sm" data-ngx="${L.id}" style="margin-left:auto">${cuaToi(L)?'Trả lời':L.st==='cho'&&duyetDuoc(L)&&!quaNgay(L)?'Xem và duyệt':'Xem đơn'}</button></div>
+   <div class="muted" style="font-size:13px;margin-top:4px">${L.bg.length?`${n}/${L.bg.length} việc đã có người nhận`:'Không có ca phải bàn giao'}${R.length?` · Làm thay: ${esc(R.map(short).join(', '))}`:''}${L.st==='cho'?gapN(L):''}</div>
+   ${S0?`<div class="pwarn">⚠ ${S0} việc mới giao trong thời gian nghỉ chưa có người làm thay</div>`:''}</div>`};
+const xemDuoc=L=>{const me=me_();return L.who===me||L.by===me||L.phu===me||L.bg.some(b=>b.to===me)||duyetDuoc(L)||isMgr()};
+VIEWS['xin-nghi']=el=>{const me=me_(),A=S.nghi.filter(xemDuoc).sort((a,b)=>b.tu-a.tu);
+  const nho=A.filter(L=>cuaToi(L)),dv=A.filter(L=>L.st==='cho'&&!quaNgay(L)&&duyetDuoc(L)&&!nho.includes(L)),cua=A.filter(L=>L.who===me&&!dv.includes(L)),khac=A.filter(L=>!nho.includes(L)&&!dv.includes(L)&&!cua.includes(L));
+  const sap=khac.filter(L=>['cho','duyet'].includes(L.st)&&L.den>=NOW).reverse(),cu=khac.filter(L=>!sap.includes(L));const K=NG.x==='sap'?sap:cu;
+  const muc=(t,L,tr)=>L.length||tr?`<h2 style="font-size:16px;margin:18px 0 8px">${t}${L.length?` (${L.length})`:''}</h2>${L.map(the).join('')||`<div class="muted">${tr}</div>`}`:'';
+  el.innerHTML=head('Xin nghỉ','Khi nghỉ, bạn chọn người nhận từng việc. Người nhận đồng ý và đơn được duyệt thì việc, báo cáo và công chuyển sang người làm thay.','<button class="btn pri" id="ngAdd">＋ Xin nghỉ</button>')+
+   muc('Nhờ bạn làm thay',nho)+muc('Chờ bạn duyệt',dv)+muc('Đơn của tôi',cua,'Bạn chưa có đơn nghỉ nào.')+
+   (khac.length?`<div class="row" style="margin:18px 0 8px"><h2 style="font-size:16px">${isMgr()||isCmLead()?'Đơn của mọi người':'Đơn bạn làm thay'}</h2><div class="seg" role="group"><button data-ngv="sap" class="${NG.x==='sap'?'on':''}">Đang và sắp nghỉ (${sap.length})</button><button data-ngv="cu" class="${NG.x==='cu'?'on':''}">Đã qua (${cu.length})</button></div></div>${K.slice(0,60).map(the).join('')||'<div class="muted">Không có đơn nào.</div>'}`:'');
+  $('#ngAdd').onclick=()=>donModal();el.querySelectorAll('[data-ngv]').forEach(b=>b.onclick=()=>{NG.x=b.dataset.ngv;rerender()});ganThe(el)};
+const ganThe=el=>el.querySelectorAll('[data-ngx]').forEach(b=>b.onclick=()=>{const L=S.nghi.find(x=>x.id===b.dataset.ngx);if(L)chiTiet(L)});
+const dem=()=>S.nghi.filter(L=>cuaToi(L)||(L.st==='cho'&&!quaNgay(L)&&duyetDuoc(L)&&xong(L))).length;
+{const i=NAV.findIndex(n=>n[0]==='lich-lam-viec');NAV.splice(i<0?NAV.length:i+1,0,['xin-nghi',()=>{const n=dem();return 'Xin nghỉ'+(n?`<span class="badge">${n}</span>`:'')},()=>true])}
+try{MOB_ICO['xin-nghi']='🗓'}catch(e){}
+
+/* ----- người nghỉ vẫn xem được việc đã giao đi; người phụ trách thay xem được việc của người nghỉ ----- */
+{const f=canSee;canSee=Object.assign(function(it,me=me_()){return f.apply(this,arguments)||!!it&&(it.thayCho===me||(!!it.gvThay&&clsById(it.cls)?.gv===me)||nghiThayAll(it.giao,me)||nghiThayAll(it.lam,me))},f)}
+{const f=visClasses;visClasses=Object.assign(function(mod='lichtruc'){const L=f.apply(this,arguments),me=me_();return classes().filter(c=>L.includes(c)||nghiLop(c,me))},f)}
+
+/* ----- nhãn "Thay …" trong danh sách và trong báo cáo ----- */
+const thayAi=it=>it.gvThay?clsById(it.cls)?.gv:it.thayCho;
+const nhan=it=>it.nghi&&(it.thayCho||it.gvThay)?` <span class="chip" style="background:#F1EAFB;color:#3D2873">${it.gvThay&&it.gvThay!==it.lam?'GV ':''}${esc(short(it.gvThay||it.lam))} thay ${esc(short(thayAi(it)))}</span>`:'';
+{const f=itemRows;itemRows=function(L,extra){return f.call(this,L,it=>(extra?extra(it):'')+nhan(it))}}
+{const f=openItem;openItem=Object.assign(function(id){const r=f.apply(this,arguments);try{const it=findItem(id),h=$('#md h3');if(it?.nghi&&h&&$('#ov').classList.contains('on')){const me=me_(),D=[];
+   if(it.thayCho)D.push(it.lam===me?`Bạn làm thay <b>${esc(it.thayCho)}</b> (đang nghỉ). Báo cáo và công buổi này tính cho bạn.`:`<b>${esc(it.lam)}</b> làm thay ${it.thayCho===me?'bạn':`<b>${esc(it.thayCho)}</b>`}. Báo cáo và công tính cho ${esc(short(it.lam))}.`);
+   if(it.gvThay&&!(it.thayCho&&it.gvThay===it.lam))D.push(it.gvThay===me?`Bạn đứng lớp thay <b>${esc(clsById(it.cls)?.gv)}</b>. Báo cáo đứng lớp buổi này do bạn nộp.`:`<b>${esc(it.gvThay)}</b> đứng lớp thay <b>${esc(clsById(it.cls)?.gv)}</b>.`);
+   if(D.length)h.insertAdjacentHTML('afterend',`<div class="ngb" style="margin:0">${D.join('<br>')}</div>`)}}catch(e){console.warn('nhãn làm thay',e)}return r},f)}
+
+/* ----- Tổng quan: việc cần trả lời, đang làm thay ai ----- */
+{const f=VIEWS['tong-quan'];VIEWS['tong-quan']=Object.assign(function(el){const r=f.apply(this,arguments);try{const me=me_(),t=el.querySelector('.top');if(!t)return r;
+  const nho=S.nghi.filter(L=>cuaToi(L)),dv=S.nghi.filter(L=>L.st==='cho'&&!quaNgay(L)&&duyetDuoc(L)&&xong(L)),dang=S.nghi.filter(L=>nghiMo(L)&&(L.phu===me||L.bg.some(b=>b.ok&&b.to===me))),thieu=S.nghi.filter(L=>L.who===me&&sot(L).length);
+  const h=[...nho.map(L=>`<div class="ngb row"><span><b>${esc(L.who)}</b> nhờ bạn làm thay ${khoang(L)}</span><button class="btn sm pri" data-ngx="${L.id}" style="margin-left:auto">Trả lời</button></div>`),
+   ...dv.map(L=>`<div class="ngb row"><span>Đơn nghỉ của <b>${esc(L.who)}</b>, ${khoang(L)}, đã đủ người nhận việc</span><button class="btn sm pri" data-ngx="${L.id}" style="margin-left:auto">Xem và duyệt</button></div>`),
+   ...dang.map(L=>{const lop=[...new Set([...L.bg.filter(b=>b.ok&&b.to===me&&b.lop).map(b=>b.lop),...(L.phu===me?classes().filter(c=>nghiLop(c,me)&&(c.gv===L.who||(c.ta||[]).includes(L.who)||c.ql===L.who)).map(c=>c.ten):[])])];return `<div class="ngb row"><span>Bạn đang làm thay <b>${esc(L.who)}</b> (${khoang(L)})${lop.length?`. Lớp được mở: ${esc(lop.slice(0,12).join(', '))}${lop.length>12?` và ${lop.length-12} lớp khác`:''}`:''}</span><button class="btn sm" data-ngx="${L.id}" style="margin-left:auto">Xem việc</button></div>`}),
+   ...thieu.map(L=>`<div class="pwarn" style="margin-bottom:12px">⚠ Bạn có việc mới giao trong thời gian nghỉ (${khoang(L)}) chưa có người làm thay. Báo phòng quản lý xếp người.</div>`)].join('');
+  if(h){t.insertAdjacentHTML('afterend',`<div id="ngTq">${h}</div>`);ganThe(el.querySelector('#ngTq'))}}catch(e){console.warn('xin nghỉ',e)}return r},f)}
+
+/* ----- Báo cáo tháng: bảng làm thay, tiền công đã chuyển sang ai ----- */
+{const f=VIEWS['bao-cao'];VIEWS['bao-cao']=Object.assign(function(el){const r=f.apply(this,arguments);try{if(BC.view==='tuan'||BC.tab==='giao')return r;
+  const me=me_(),mk=BC.month,mgr=isMgr()||!!(window.isKT&&isKT()),gv=BC.tab==='gv';
+  const X=allItems().filter(it=>it.nghi&&it.date&&iso(it.date).slice(0,7)===mk&&(gv?it.gvThay:it.thayCho)&&(mgr||cmManageItem(it)||[it.lam,it.gvThay,it.thayCho,thayAi(it)].includes(me))).sort((a,b)=>a.date-b.date);if(!X.length)return r;
+  const tien=it=>{if(!done(st(it)))return null;const P=payOf({ten:it.lam,list:[it],late:0,cm:{thieu:0}},mk);return P?P.truc+P.kem+P.gs:null};
+  let tong=0;const rows=X.map(it=>{const v=gv?null:tien(it),xem=mgr||it.lam===me;if(v&&xem)tong+=v;return `<tr class="click" data-it="${it.id}"><td class="w">${gioB(it)}</td><td><b>${esc(titleOf(it))}</b></td><td>${esc(gv?clsById(it.cls)?.gv||'':it.thayCho)}</td><td><b>${esc(gv?it.gvThay:it.lam)}</b></td><td>${itemPill(it)}</td>${gv?'':`<td class="n">${!xem?'—':v==null?'<span class="muted">chưa xong</span>':vnd(v)}</td>`}</tr>`}).join('');
+  el.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:14px" id="ngBc"><h2>${gv?'Đứng lớp thay':'Làm thay người nghỉ'} <span class="sub">${gv?'lương buổi dạy thay chuyển sang người dạy thay ở Học phí & lương GV':'công đã tính vào lương người làm thay ở bảng trên, theo cấp của người làm thay'}</span></h2><div class="tw"><table><thead><tr><th>Thời gian</th><th>Việc</th><th>Người nghỉ</th><th>Người làm thay</th><th>Trạng thái</th>${gv?'':'<th class="n">Công chuyển</th>'}</tr></thead><tbody>${rows}</tbody>${gv?'':`<tfoot><tr><td colspan="5"><b>Tổng</b></td><td class="n"><b>${vnd(tong)}</b></td></tr></tfoot>`}</table></div></div>`);
+  bindItems(el.querySelector('#ngBc'))}catch(e){console.warn('bảng làm thay',e)}return r},f)}
+
+if(nghiGiu())luu();
 })();
 
 }
