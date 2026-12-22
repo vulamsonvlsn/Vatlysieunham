@@ -152,6 +152,7 @@ details.kh[open]>summary:before{content:"▾ "}
 .ss .no{display:block;font-size:11px;font-weight:700;padding:2px 0;background:var(--idle-soft);color:#5F6658}
 .ss .dt{display:block;font-size:17px;font-weight:700;padding:3px 0 1px;font-variant-numeric:tabular-nums}
 .ss .wd{display:block;font-size:10.5px;color:var(--muted);padding-bottom:3px}
+.ss .oth{display:block;font-size:10px;font-weight:600;color:var(--muted);background:var(--idle-soft);padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ss.k-ok .no{background:var(--ok);color:#fff} .ss.k-late .no{background:var(--late);color:#fff} .ss.k-bad .no{background:var(--bad);color:#fff}
 .ss.k-doing .no{background:var(--doing);color:#fff} .ss.k-wait .no{background:var(--wait);color:#fff} .ss.k-back .no{background:var(--back);color:#fff}
 .ss.today{outline:2px solid var(--green-brand)}
@@ -1231,6 +1232,8 @@ const TL={khoi:'',hinh:'',ta:'',q:'',onlyBad:false,dn:''};
 const dnOK=(x,f)=>!f||(f==='done'?done(st(x)):(!done(st(x))&&st(x)!=='Chưa đến'));
 VIEWS['truc-lop']=el=>{
   const mgr=isMgr()||cmManage('truclop');const sess=isCmLead()?sessions().filter(it=>canSee(it)):sessions();
+  // trợ giảng: ghi tên người trực ở buổi của người khác (Báo cáo chỉ tính buổi của mình)
+  const me=ME(),notMine=(c,s)=>!mgr&&has(me,'Trợ giảng')&&!gvLa(c.gv,me)&&s.lam!==me;
   let C=visClasses('truclop').filter(c=>(!TL.khoi||c.khoi===TL.khoi)&&(!TL.hinh||c.hinh===TL.hinh)&&(!TL.ta||c.ta.includes(TL.ta)||sess.some(s=>s.cls===c.id&&s.lam===TL.ta))&&(!TL.q||c.ten.toLowerCase().includes(TL.q.toLowerCase())));
   if(TL.onlyBad)C=C.filter(c=>sess.some(s=>s.cls===c.id&&st(s)==='Quá hạn'));
   if(TL.dn)C=C.filter(c=>sess.some(s=>s.cls===c.id&&dnOK(s,TL.dn)));
@@ -1242,7 +1245,7 @@ VIEWS['truc-lop']=el=>{
   <div class="legend" style="margin-bottom:10px">${['Hoàn thành','Nộp muộn','Đang làm','Trễ hạn','Quá hạn','Chưa đến'].map(s=>`<span><i style="background:var(--${KIND[s]==='ok'?'ok':KIND[s]==='idle'?'idle':KIND[s]})"></i>${s}</span>`).join('')}</div>
   ${C.map(c=>{const L=sess.filter(s=>s.cls===c.id);const dn=L.filter(s=>done(st(s))).length;
     return `<div class="grp"><div class="gh"><b>${esc(clsTitle(c))}</b>${c.ta.map(t=>`<span class="chip">${esc(short(t))}</span>`).join(' ')}${soBtn(c)}<span class="muted" style="margin-left:auto;font-variant-numeric:tabular-nums">${dn}/${L.length} buổi đã xong</span><div class="bar" style="width:90px"><i style="width:${pct(dn,L.length)}%;background:var(--green)"></i></div></div>
-    <div class="strip">${L.map((s,i)=>{if(!dnOK(s,TL.dn))return '';const k=KIND[st(s)];const same=L.filter(x=>+day0(x.date)===+day0(s.date));const lab=same.length>1?s.date.getDate()+'.'+(same.indexOf(s)+1):s.date.getDate();return `<div class="ss k-${k} ${+day0(s.date)===+day0(NOW)?'today':''}" data-it="${s.id}" role="button" tabindex="0" aria-label="Buổi ${i+1} ngày ${fd(s.date)}${same.length>1?' ca '+(same.indexOf(s)+1):''}: ${st(s)}"><span class="no">${i+1}</span><span class="dt">${lab}</span><span class="wd">${thuOf(s.date)} ${s.bd}</span>${giaHanLabel(s)}${mgr&&!hasReport(s)?`<button class="rm" data-rm="${s.id}" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</div>`}).join('')}
+    <div class="strip">${L.map((s,i)=>{if(!dnOK(s,TL.dn))return '';const k=KIND[st(s)];const same=L.filter(x=>+day0(x.date)===+day0(s.date));const lab=same.length>1?s.date.getDate()+'.'+(same.indexOf(s)+1):s.date.getDate();return `<div class="ss k-${k} ${+day0(s.date)===+day0(NOW)?'today':''}" data-it="${s.id}" role="button" tabindex="0" aria-label="Buổi ${i+1} ngày ${fd(s.date)}${same.length>1?' ca '+(same.indexOf(s)+1):''}: ${st(s)}"><span class="no">${i+1}</span><span class="dt">${lab}</span><span class="wd">${thuOf(s.date)} ${s.bd}</span>${notMine(c,s)?`<span class="oth" title="${esc(s.lam?'Buổi của '+s.lam:'Buổi chưa giao trợ giảng')}">${esc(s.lam?short(s.lam):'Chưa giao')}</span>`:''}${giaHanLabel(s)}${mgr&&!hasReport(s)?`<button class="rm" data-rm="${s.id}" aria-label="Xóa buổi ${i+1}">✕</button>`:''}</div>`}).join('')}
     ${mgr?`<button class="ss addb" data-addss="${c.id}" aria-label="Thêm buổi cho ${esc(c.ten)}">＋<span style="font-size:10.5px;font-weight:600">Thêm buổi</span></button>`:''}</div></div>`}).join('')||'<div class="card muted">Không có lớp phù hợp bộ lọc.</div>'}`;
   bindSync();$('#tm').onchange=e=>{S.month=e.target.value;if(!S.sess[S.month])genSessions(S.month);rerender()};
   $('#tq').oninput=e=>{TL.q=e.target.value;clearTimeout(TL.t);TL.t=setTimeout(()=>{rerender();const i=$('#tq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)};
@@ -2170,7 +2173,9 @@ const canNone=(mod,me=ME())=>{const s=scopes(mod,me);return s.size===1&&s.has('n
 function visClasses(mod='lichtruc'){
   const me=ME();const sc=scopes(mod,me);
   if(isCmLead(me))return classes().filter(c=>isUqFor(c.gv,me)||(cmClass(c)&&(clsInScope(c,sc)||(sc.has('own')&&(gvLa(c.gv,me)||c.ta.includes(me))))));
-  return classes().filter(c=>gvLa(c.gv,me)||c.ta.includes(me)||clsInScope(c,sc)||(mod==='lichtruc'&&isMgr()&&sc.has('all')));
+  // Trực lớp: cả lớp không gán cố định nhưng có buổi giao riêng cho mình (trực thay), để khớp với Báo cáo
+  const own=new Set(mod==='truclop'?sessions().filter(s=>s.lam===me||s.lamGoc===me).map(s=>s.cls):[]);
+  return classes().filter(c=>gvLa(c.gv,me)||c.ta.includes(me)||own.has(c.id)||clsInScope(c,sc)||(mod==='lichtruc'&&isMgr()&&sc.has('all')));
 }
 function canSee(it,me=ME()){
   if(isCmLead(me))return (it.type==='truc'&&isUqFor(gvOf(it),me))||cmCanSeeItem(it,me);
