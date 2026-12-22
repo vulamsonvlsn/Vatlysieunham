@@ -360,6 +360,8 @@ svg text{font-family:var(--f-body)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #mbar,#msheet{display:none}
 .bcgv{font-size:12.5px;color:#4A5144;font-weight:600;margin-top:2px}
+.chip.dthay{background:#FFF4E6;color:#A65A12;border-color:#F4D9B3}
+.bcdg{border-top:1px solid var(--line)}.bcdg>summary{cursor:pointer;padding:9px 4px}.bcdg>summary .muted{margin-left:10px}.bcdg>.tw{margin:0 0 10px 16px}
 tr.bcgh td{background:#EEF4E6;border-top:2px solid #CFE0BC;font-weight:700}
 .masknote{position:fixed;right:12px;bottom:12px;z-index:40;background:#1C1F1A;color:#E7F2DC;border:1px solid #4E9A1E;border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (max-width:760px){.masknote{bottom:calc(76px + env(safe-area-inset-bottom));left:12px}}
@@ -4745,6 +4747,27 @@ function bcClassTable(a,b,kind){const me=ME();const C=classes().filter(c=>S.so[c
    <tbody>${body}</tbody>
    ${rows.length>1?`<tfoot><tr><th>Tổng</th><th class="n">${sum('n')}</th><th class="n">${fmtHs(Math.round(rows.reduce((t,r)=>t+r.n*(heSo(r.c)??1),0)*1000)/1000)}</th><th class="n">${sum('hsV')} · ${sum('buoiV')} buổi</th><th class="n">${sum('hsNb')}</th><th class="n">${sum('bt')}</th><th class="n">${sum('kt')}</th><th class="n">${sum('q')}</th></tr></tfoot>`:''}</table></div>
    <div class="muted" style="font-size:12px;margin-top:4px">Bấm vào lớp để mở sổ theo dõi.</div></div>`}
+// Trợ giảng trực lớp: số buổi được giao / tổng số buổi của lớp, trực chính (ô "Trợ giảng trực 1" của lớp) hay trực thay
+function bcDutyTable(a,b,kind){const me=ME(),mgr=isMgr()||cmManage('baocao');
+  const mid=kind==='tuan'?addD(a,3):a,mk=`${mid.getFullYear()}-${p2(mid.getMonth()+1)}`,mLab=`Tháng ${mid.getMonth()+1}`;
+  const all=Object.values(S.sess).flat();const isTa=n=>(byName[n]?.vt||[]).includes('Trợ giảng');
+  const P=new Map();
+  const put=(c,ta)=>{const k=ta+'|'+c.ten;if(!P.has(k)&&isTa(ta)&&ta!==c.gv&&canSee({type:'truc',cls:c.id,lam:ta})&&(mgr||ta===me||gvLa(c.gv,me)||byName[ta]?.dandat===me))P.set(k,{c,ta,chinh:c.ta[0]===ta,m:0,mt:0,w:0,wt:0})};
+  (S.months[mk]||[]).forEach(c=>c.ta.forEach(ta=>put(c,ta)));
+  const M=S.sess[mk]||[],W=kind==='tuan'?all.filter(s=>s.date>=a&&s.date<b):[];
+  [...M,...W].forEach(s=>{const c=clsById(s.cls);if(c&&s.lam)put(c,s.lam)});
+  const count=(L,k)=>{const tot={},own={};L.forEach(s=>{const n=clsById(s.cls)?.ten;if(!n)return;tot[n]=(tot[n]||0)+1;own[s.lam+'|'+n]=(own[s.lam+'|'+n]||0)+1});P.forEach((r,key)=>{r[k]=own[key]||0;r[k+'t']=tot[r.c.ten]||0})};
+  count(M,'m');count(W,'w');
+  const R=[...P.values()].sort((x,y)=>y.chinh-x.chinh||x.c.ten.localeCompare(y.c.ten,'vi',{numeric:true}));if(!R.length)return '';
+  const frac=(n,d)=>d?`<b>${n}</b>/${d}`:'<span class="muted">—</span>';
+  const role=r=>r.chinh?'<span class="chip off">Trực chính</span>':'<span class="chip dthay">Trực thay</span>';
+  const tb=L=>`<div class="tw"><table class="bcd"><thead><tr><th>Lớp</th><th>Vai trò</th>${kind==='tuan'?'<th class="n">Trong tuần</th>':''}<th class="n">${mLab}</th></tr></thead><tbody>${L.map(r=>`<tr><td><b>${esc(r.c.ten)}</b> <span class="muted">${esc(GV_SHORT[r.c.gv]||r.c.gv||'')}</span></td><td>${role(r)}</td>${kind==='tuan'?`<td class="n">${frac(r.w,r.wt)}</td>`:''}<td class="n">${frac(r.m,r.mt)}</td></tr>`).join('')}</tbody></table></div>`;
+  const k=kind==='tuan'?'w':'m';
+  const sumLine=L=>{const f=(on,l)=>{const X=L.filter(r=>r.chinh===on);return X.length?`${l} <b>${X.reduce((t,r)=>t+r[k],0)}</b> buổi`:''};return [f(true,'trực chính'),f(false,'trực thay')].filter(Boolean).join(' · ')};
+  const tas=[...new Set(R.map(r=>r.ta))].sort((x,y)=>x.localeCompare(y,'vi'));
+  const body=tas.length===1&&tas[0]===me?`<div style="margin-bottom:6px">${kind==='tuan'?'Trong tuần':mLab}: ${sumLine(R)}</div>${tb(R)}`:
+    tas.map(n=>{const L=R.filter(r=>r.ta===n);return `<details class="bcdg" id="bcdg-${kind}-${STAFF.indexOf(byName[n])}"><summary><b>${esc(n)}</b><span class="muted">${L.length} lớp · ${sumLine(L)}</span></summary>${tb(L)}</details>`}).join('');
+  return `<div class="card" style="margin-bottom:12px"><h2>Trợ giảng trực lớp <span class="sub">số buổi được giao / tổng số buổi của lớp, tính cả buổi chưa đến${tas.length>1?' · bấm tên để xem từng lớp':''}</span></h2>${body}</div>`}
 function bindBcCls(el){el.querySelectorAll('[data-bcso]').forEach(r=>r.onclick=()=>{SOV.cls=r.dataset.bcso;SOV.open=true;location.hash='so-web'});el.querySelectorAll('[data-bccm]').forEach(b=>b.onclick=()=>{BC.cm=b.dataset.bccm;rerender()})}
 // ---------- Báo cáo: theo tuần + theo tháng ----------
 BC.view='tuan';BC.wk=addD(day0(NOW),-((NOW.getDay()+6)%7));
@@ -4766,6 +4789,7 @@ function bcWeek(el){const me=ME(),a=BC.wk,b=addD(a,7);const lab=`Tuần ${fd(a)}
    `<div class="row" style="margin-bottom:12px"><button class="btn sm" data-wk="-1" aria-label="Tuần trước">◀</button><b style="min-width:220px;text-align:center">${lab}</b><button class="btn sm" data-wk="1" aria-label="Tuần sau">▶</button><button class="btn sm ghost" data-wk="0">Tuần này</button></div>
    <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:12px">${box2('Việc đã đến hạn làm',tot)}${box2('Chưa đến',cnt(L,'idle'))}${box2('Hoàn thành / đã duyệt',ok)}${box2('Nộp muộn',late)}${box2('Đang chờ (duyệt / GV / TA)',wait)}${box2('Quá hạn, trễ hạn',`<span style="color:${bad?'var(--bad)':'inherit'}">${bad}</span>`)}${box2('Tỉ lệ hoàn thành',pct(ok+late,tot)+'%')}</div>
    ${bcClassTable(a,b,'tuan')}
+   ${bcDutyTable(a,b,'tuan')}
    ${isCmLead()?'':quitReport(a,b)}
    ${mgr||people.length>1?`<div class="card"><h2>Theo từng người <span class="sub">bấm tên để lọc</span></h2><div class="tw"><table><thead><tr><th>Người làm</th><th class="n">Tổng</th><th class="n">Hoàn thành</th><th class="n">Nộp muộn</th><th class="n">Đang chờ</th><th class="n">Đang làm</th><th class="n">Chưa đến</th><th class="n">Bị trả lại</th><th class="n">Quá hạn</th><th class="n">Tỉ lệ xong</th></tr></thead><tbody>${people.map(sumRow).join('')||'<tr><td colspan="10" class="muted">Không có việc trong tuần.</td></tr>'}</tbody></table></div></div>`:''}
    <div class="card" style="margin-top:12px"><h2>Chi tiết công việc trong tuần${BC.who?` – ${esc(BC.who)} <button class="btn sm" id="bcAll">Xem tất cả</button>`:''}</h2>${(BC.who?det.replace(/<tr class="click" data-it="([^"]+)">/g,(m0,id)=>findItem(id)?.lam===BC.who?m0:'<tr hidden>'):det)||'<div class="muted">Không có việc trong tuần.</div>'}${cmT}</div>`;
@@ -4773,7 +4797,7 @@ function bcWeek(el){const me=ME(),a=BC.wk,b=addD(a,7);const lab=`Tuần ${fd(a)}
   el.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{const n=+b.dataset.wk;BC.wk=n===0?addD(day0(NOW),-((NOW.getDay()+6)%7)):addD(BC.wk,7*n);rerender()});
   bindBcCls(el);quitReportBind(el);el.querySelectorAll('[data-bcp]').forEach(r=>r.onclick=()=>{BC.who=r.dataset.bcp;rerender()});if($('#bcAll'))$('#bcAll').onclick=()=>{BC.who='';rerender()};
   bindItems(el)}
-const _vBC2=VIEWS['bao-cao'];VIEWS['bao-cao']=el=>{if(BC.view==='tuan')return bcWeek(el);_vBC2(el);const t=el.querySelector('.top');if(t){const m=BC.month||'2026-11';const ma=new Date(+m.slice(0,4),+m.slice(5,7)-1,1),mb=new Date(ma.getFullYear(),ma.getMonth()+1,1);t.insertAdjacentHTML('afterend',bcSwitch()+bcClassTable(ma,mb,'thang')+quitReport(ma,mb));bindBcCls(el);quitReportBind(el);el.querySelectorAll('[data-bcv]').forEach(b=>b.onclick=()=>{BC.view=b.dataset.bcv;render()})}};
+const _vBC2=VIEWS['bao-cao'];VIEWS['bao-cao']=el=>{if(BC.view==='tuan')return bcWeek(el);_vBC2(el);const t=el.querySelector('.top');if(t){const m=BC.month||'2026-11';const ma=new Date(+m.slice(0,4),+m.slice(5,7)-1,1),mb=new Date(ma.getFullYear(),ma.getMonth()+1,1);t.insertAdjacentHTML('afterend',bcSwitch()+bcClassTable(ma,mb,'thang')+bcDutyTable(ma,mb,'thang')+quitReport(ma,mb));bindBcCls(el);quitReportBind(el);el.querySelectorAll('[data-bcv]').forEach(b=>b.onclick=()=>{BC.view=b.dataset.bcv;render()})}};
 
 /* ================= LỘ TRÌNH GIẢNG DẠY: mỗi lớp một lộ trình, tự xếp vào lịch học ================= */
 // dữ liệu gốc: D.lotrinh = {tpl:{khóa:{ten,sheet,rows:[{k,bai,nd,kt}]}}, cls:{tên lớp:{tpl,d:{k:'yyyy-mm-dd'|'skip'}}}}
