@@ -18810,7 +18810,47 @@ try{rerender()}catch(e){}
       }).filter(col => col.visible));
   }
 
-  function drawImage(canvas, book, groups, students, offset, pages, logo) {
+  // 25/12: học sinh chưa vào lớp ở ngày của bài kiểm tra / BTVN thì không lên ảnh và không bị ghi "Vắng".
+  // Trả về hàm (st, col) → true khi học sinh CHƯA vào lớp ở bài đó và cũng không có điểm / nhận xét.
+  const isMark = a => !!a && !['new', 'cu'].includes(a);
+  const hasData = (st, col) => {
+    const cell = col.value(st);
+    return numV(col.score(st)) !== null || [cell.nx, cell.nxl].some(note => String(note ?? '').trim());
+  };
+  function notYetIn(so, students, name) {
+    const [year, month] = (so.mk || S.month).split('-').map(Number);
+    const first = new Date(year, month - 1, 1), last = new Date(year, month, 0);
+    const days = (so.days || []).map((_, i) => soDayDate(so, i));
+    // Buổi cả lớp đã điểm danh (từ nửa lớp trở lên) – buổi chưa ai điểm danh thì ô trống không nói lên điều gì
+    const marked = days.map((d, i) => !!d && students.filter(st => isMark(st.att?.[i])).length * 2 >= students.length);
+    const joinDate = st => {
+      const entry = (S.hsMoi || []).flatMap(h => [h.vao, h.vao2]).find(v => v && v.cls === name && v.stId === st.id);
+      const m = String(st.vao || '').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/);
+      if (!m) return entry?.date ? day0(new Date(entry.date)) : null;
+      const date = new Date(+(m[3] || year), +m[2] - 1, +m[1]);
+      if (!m[3] && date > last) date.setFullYear(year - 1); // "20/12" trong sổ tháng 1 là của năm trước
+      return date;
+    };
+    const info = new Map(students.map(st => {
+      const att = st.att || [], joined = joinDate(st), moved = att.includes('cu');
+      const fresh = att.includes('new') || moved || (!!joined && joined >= first);
+      // Học sinh mới: tính từ buổi đầu thực sự đi học; chuyển lớp / học sinh cũ: từ buổi đầu được điểm danh
+      const starts = days.filter((d, i) => d && (fresh && !moved ? ['x', 'xm'].includes(att[i]) : isMark(att[i])));
+      return [st, {fresh, start: starts.length ? new Date(Math.min(...starts)) : null}];
+    }));
+    return (st, col) => {
+      if (hasData(st, col)) return false;
+      if (String(col.score(st) ?? '').trim() === 'new') return true;
+      const {fresh, start} = info.get(st);
+      if (!start) return fresh;
+      if (!col.time) return false;
+      // BTVN thu ngay buổi học đầu tiên đã giao từ trước khi học sinh vào lớp
+      const late = col.kind === 'bt' ? +start >= col.time : +start > col.time;
+      return late && (fresh || days.some((d, i) => marked[i] && +d <= col.time && d < start));
+    };
+  }
+
+  function drawImage(canvas, book, groups, students, offset, pages, logo, notYet) {
     const ctx = canvas.getContext('2d');
     const font = (size, weight = 400, style = 'normal') => {
       ctx.font = `${style} ${weight} ${size}px Inter, "Segoe UI", Roboto, Arial, sans-serif`;
@@ -18864,8 +18904,9 @@ try{rerender()}catch(e){}
         return notes.length && tag ? [tag + ' ' + notes.join(' · ')] : notes;
       }).join('  ');
       if (value) return {value, muted: false};
-      const absent = group.cols.some(col => ['v', 'p'].includes(st.att?.[col.nearest]));
-      return {value: absent || noData ? 'Vắng' : '—', muted: true};
+      const cols = group.cols.filter(col => !notYet(st, col));
+      const absent = cols.some(col => ['v', 'p'].includes(st.att?.[col.nearest]));
+      return {value: absent || (noData && cols.length) ? 'Vắng' : '—', muted: true};
     }
 
     const nameWidth = 206, numberWidth = 0, scoreWidth = 64;
@@ -19068,7 +19109,9 @@ try{rerender()}catch(e){}
     const former = new Set((so.quit || []).map(entry => entry.st?.id));
     // Học sinh chưa vào lớp (chưa được điểm danh buổi nào) thì chưa đưa vào ảnh.
     const joined = st => (st.att || []).some(x => x && x !== 'new');
-    const students = stCT(so).filter(st => !former.has(st.id) && joined(st));
+    const roster = stCT(so).filter(st => !former.has(st.id));
+    const students = roster.filter(joined);
+    const notYet = notYetIn(so, students, name);
     const cls = soCls().find(c => c.ten === name);
     const cols = columns(so, students, cls);
     const customNames = {};
@@ -19092,6 +19135,7 @@ try{rerender()}catch(e){}
         ${presets.map(n => `<label style="white-space:nowrap"><input type="radio" name="akqSize" value="${n}" ${n === pageSize ? 'checked' : ''}> ${n} bạn</label>`).join('')}
         <label style="white-space:nowrap">Số khác: <input type="number" class="f" data-akq-custom min="1" max="30" step="1" style="width:70px" value="${presets.includes(pageSize) ? '' : pageSize}" placeholder="1–30"></label>
       </div>
+      <div data-akq-out class="muted" style="font-size:13px;margin:6px 0 2px"></div>
       <div aria-label="Xem trước" data-akq-preview style="display:flex;gap:12px;overflow-x:auto;padding:8px 0"></div>
       <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="btn" data-akq-close>Đóng</button>
@@ -19124,6 +19168,7 @@ try{rerender()}catch(e){}
     };
     const strip = modal.querySelector('[data-akq-preview]');
     const all = modal.querySelector('[data-akq-all]');
+    const outBox = modal.querySelector('[data-akq-out]');
     const slug = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd')
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const stamp = shortDate(new Date()).replace('/', '-');
@@ -19143,15 +19188,18 @@ try{rerender()}catch(e){}
       images = [];
       updateDownload();
       const groups = definitions.map(group => ({...group, cols: selected.filter(group.select)})).filter(group => group.cols.length);
+      const shown = students.filter(st => !selected.every(col => notYet(st, col)));
+      const left = groups.length ? roster.filter(st => !shown.includes(st)) : [];
+      outBox.textContent = left.length ? `Không đưa vào ảnh vì chưa vào lớp ở bài đã chọn (${left.length} bạn): ${left.map(fullHS).join(', ')}` : '';
       strip.textContent = !groups.length ? 'Chọn ít nhất 1 cột để tạo ảnh.' :
-        students.length ? 'Đang tạo ảnh…' : 'Lớp chưa có học sinh hiển thị trong sổ.';
-      if (!groups.length || !students.length) return;
+        shown.length ? 'Đang tạo ảnh…' : 'Chưa có học sinh nào đã vào lớp ở bài đã chọn.';
+      if (!groups.length || !shown.length) return;
       try {
         const [, decoded] = await loaded;
         if (current !== revision || !strip.isConnected || !allowed()) return;
         strip.textContent = '';
-        const pages = Math.ceil(students.length / pageSize);
-        for (let offset = 0; offset < students.length; offset += pageSize) {
+        const pages = Math.ceil(shown.length / pageSize);
+        for (let offset = 0; offset < shown.length; offset += pageSize) {
           const index = offset / pageSize + 1;
           const card = document.createElement('section');
           card.style.cssText = 'flex:0 0 min(88%, 540px);min-width:0';
@@ -19161,7 +19209,7 @@ try{rerender()}catch(e){}
               <button type="button" class="btn sm">📋 Copy</button>
             </div>`;
           const canvas = card.querySelector('canvas');
-          drawImage(canvas, book, groups, students.slice(offset, offset + pageSize), offset, pages, decoded);
+          drawImage(canvas, book, groups, shown.slice(offset, offset + pageSize), offset, pages, decoded, notYet);
           const filename = `ket-qua-${slug}-${stamp}-anh-${index}.png`;
           const [save, copy] = card.querySelectorAll('button');
           save.onclick = () => download(canvas, filename);
