@@ -2834,6 +2834,7 @@ function parseSo(rows){
 }
 // % chăm sóc: HS đạt = đủ buổi (đi học hoặc đã học bù) + BTVN TB ≥ 70% + KT TB ≥ 7
 function csCompute(c,mk,wb,b){
+  b??={id:'so-web:'+c.ten}; // lớp chỉ có sổ web, không có Google Sheet
   const T=findTab(wb,mk);if(!T)return{err:'Sổ chưa có tab '+tabOf(mk)};const P=parseSo(T.rows);if(!P)return{err:'Không đọc được cấu trúc tab '+T.name};
   const held=P.att.filter(a=>a.held);
   const btCols=P.bt.filter(cc=>P.st.some(s=>num(s.R[cc])!=null));
