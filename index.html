@@ -512,7 +512,7 @@ const sessionEmail=session=>(session?.user?.email||'').toLowerCase();
 function leaveApp(signOut=false, nextEmail=''){
   if(leaving)return leaving;
   leaving=(async()=>{
-    if(flushApp&&!(await flushApp()))return;
+    if(flushApp&&!(await flushApp())&&!(signOut&&await window.vlsnHoiDangXuat?.()))return;
     if(!signOut&&nextEmail){
       const {data:{session}}=await SBC.auth.getSession();
       if(sessionEmail(session)!==nextEmail||!(await flushApp()))return;
@@ -2823,7 +2823,7 @@ const tpoOnly=(me=ME())=>{const v=vtOf(me);return v.length===1&&v[0]==='Trưởn
 const canBook=(c,me=ME())=>isUqFor(c.gv,me)||(isCmLead(me)?cmClass(c)&&['so-web','so-ld'].some(key=>{const sc=scopes(key,me);return clsInScope(c,sc)||(sc.has('own')&&(gvLa(c.gv,me)||c.ta.includes(me)))}):tpoOnly(me)?c.hinh==='Online':isMgr(me)||(isTPO(me)&&c.hinh==='Online')||gvLa(c.gv,me)||c.ta.includes(me)||sessions().some(s=>s.cls===c.id&&s.lam===me));
 const soBtn=c=>{const b=bookOf(c);return b&&canBook(c)?`<a class="btn sm" href="${bookUrl(b)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;color:var(--ink)" title="Mở sổ theo dõi ${esc(b.t)}">📒 Sổ theo dõi</a>`:''};
 S.hocbu={};S.csAuto={};
-const hbKey=(b,tab,r,c)=>`${b.id}|${tab}|${r}|${c}`;
+const hbKey=(b,tab,r,c)=>`${b?.id}|${tab}|${r}|${c}`;
 const num=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
 const isNew=v=>/^new$/i.test(String(v||'').trim());
 const BOOKC={};
@@ -3127,7 +3127,7 @@ async function voUpload(job){
   }else schedulePersistSafe();
   job.state='saved';
   voRefresh(draft.scope);
-  if(typeof flushApp==='function'&&(!await flushApp()||(!job.cancelled&&
+  if(typeof flushApp==='function'&&(!await flushApp(ctx.lop)||(!job.cancelled&&
     (!voLinks(ctx.record()).includes(draft.url)||(ctx.key&&!ctx.writeArchive&&!voLinks(S.hocbu[ctx.key]).includes(draft.url)))))){
     throw new Error('Chưa lưu được ảnh vở');
   }
@@ -3926,7 +3926,7 @@ function soStudentModal(c,st){
   /* 17/12: xoá tên học sinh đã học (có mã hoặc đã điểm danh) = cho nghỉ học → chuyển vào danh sách nghỉ (không xoá hẳn).
      Xoá hẳn thì Google Sheet vẫn còn dòng → đồng bộ thêm lại HS vào sổ. HS trong so.quit thì đồng bộ bỏ qua. */
   if($('#ss_del'))$('#ss_del').onclick=()=>{if(soDaHoc(st)){closeMd();quitModal(c,st,{src:'Xóa tên khỏi sổ theo dõi'});return}
-    confirmDel('Xóa dòng '+esc(st.ho+' '+st.ten)+'?','Chỉ dùng cho dòng ghi nhầm / trùng (chưa có mã, chưa điểm danh). Nhớ xoá cả dòng này trên Google Sheet sổ của lớp, nếu không đồng bộ sẽ thêm lại.','Xóa dòng',()=>{so.st=so.st.filter(x=>x!==st);toast('Đã xóa dòng ghi nhầm')})};
+    confirmDel('Xóa dòng '+esc(st.ho+' '+st.ten)+'?','Chỉ dùng cho dòng ghi nhầm / trùng (chưa có mã, chưa điểm danh). Nhớ xoá cả dòng này trên Google Sheet sổ của lớp, nếu không đồng bộ sẽ thêm lại.','Xóa dòng',()=>{so2YXoa(c.ten,[st.id],'xoa_dong');so.st=so.st.filter(x=>x!==st);toast('Đã xóa dòng ghi nhầm')})};
 }
 // học sinh lớp khác đến học bù trong buổi trực lớp này – đồng bộ hai chiều với sổ theo dõi
 // sĩ số buổi trực lớp lấy từ điểm danh sổ web (có mặt gồm x, xm; tổng không tính học sinh chưa vào lớp)
@@ -4110,16 +4110,28 @@ function moveModal(c,st){const so=S.so[c.ten],r=moveRec(c,so,st,'');const L=clas
     so.st=so.st.filter(x=>x!==st);const snap=JSON.parse(JSON.stringify(st));
     st.lopHist=[...(st.lopHist||[]),rec];rec.vaoCu=st.vao;st.vao=`${c.ten} sang từ ${fd(d)}`;
     const T=S.so[to];let pend=false;
-    if(T){if(T.st.some(x=>x.id===st.id)){const nidv=st.id+'-'+to;S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===st.id)h.sid=nidv}));st.id=nidv}
+    if(T){soIdMoi(T,st,to);
       st.att=T.days.map((dd,i)=>dayNo(dd)&&dayNo(dd)<d.getDate()?'cu':'');T.st.push(st);T.st.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'))}
     else{pend=true;(S.soPend[to]??=[]).push(st);((D.roster??={})[to]??=[]).push([st.id,st.ho,st.ten])}
     S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===st.id)h.lop=to}));
     (so.moved??=[]).push({st:snap,to,den,rec,pend,ref:st});
     closeMd();rerender();toast(pend?`Đã chuyển sang ${to} – lớp này chưa có sổ web, học sinh sẽ vào sổ khi làm sổ cho lớp`:`Đã chuyển ${fullHS(st)} sang ${to}`)}}
-function moveUndo(c,j){const so=S.so[c.ten],m=so.moved[j];const st=m.ref;
-  if(m.pend)S.soPend[m.to]=(S.soPend[m.to]||[]).filter(x=>x!==st);else if(S.so[m.to])S.so[m.to].st=S.so[m.to].st.filter(x=>x!==st);
-  const back=m.st;S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===st.id){h.sid=back.id;h.lop=c.ten}}));
-  so.st.push(back);so.st.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'));so.moved.splice(j,1);rerender();toast('Đã hoàn tác chuyển lớp')}
+// Mã học sinh phải chưa có trong sổ nhận, kể cả ở danh sách nghỉ/chuyển lớp: soPrune ẩn mọi em có mã nằm ở hai danh sách đó,
+// nên em chuyển A → B → A mà giữ mã cũ sẽ biến mất khỏi lớp A.
+function soIdMoi(T,st,ten){const co=id=>[...(T.st||[]),...[...(T.quit||[]),...(T.moved||[])].map(q=>q&&q.st)].some(x=>x&&String(x.id)===String(id));
+  if(!co(st.id))return;const cu=st.id;let m=cu+'-'+ten,i=2;while(co(m))m=cu+'-'+ten+'-'+i++;
+  S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===cu)h.sid=m}));(S.hsMoi||[]).forEach(h=>['vao','vao2'].forEach(v=>{if(h[v]&&h[v].stId===cu&&h[v].cls===ten)h[v].stId=m}));st.id=m}
+function moveUndo(c,j){const so=S.so[c.ten],m=so.moved[j],back=m.st,tid=String((m.ref||m.st).id);let st=m.ref||m.st,giu=false;
+  if(m.pend)S.soPend[m.to]=(S.soPend[m.to]||[]).filter(x=>x!==st&&String(x.id)!==tid);
+  else if(S.so[m.to]){const T=S.so[m.to];st=T.st.find(x=>x===m.ref)||T.st.find(x=>String(x.id)===tid); // sau khi tải lại trang, m.ref không còn là cùng một đối tượng
+    if(!st){toast(`${fullHS(back)} không còn trong danh sách đang học của lớp ${m.to} – xử lý ở lớp ${m.to} trước`);return}
+    // điểm lớp mới đã nhập thêm sau khi chuyển: không bỏ, giữ thành một dòng "đã chuyển lớp" ở lớp đó
+    giu=['bt','k15','k50','vg'].some(f=>so2MatGt(st[f],back[f],[],[],true).length)||(st.att||[]).some(a=>a&&a!=='cu'&&a!=='new');
+    if(giu){const den=fd(NOW)+'/'+NOW.getFullYear();(T.moved??=[]).push({st:JSON.parse(JSON.stringify(st)),to:c.ten,den,rec:{...moveRec({ten:m.to},T,st,den),note:'Hoàn tác chuyển lớp'},pend:false,ref:back})}
+    else so2YXoa(m.to,[st.id],'hoan_tac_chuyen_lop',{den:c.ten,id_kia:String(back.id)});
+    T.st=T.st.filter(x=>x!==st)}
+  S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===st.id){h.sid=back.id;h.lop=c.ten}}));
+  so.st.push(back);so.st.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'));so.moved.splice(j,1);rerender();toast(giu?`Đã hoàn tác chuyển lớp. Điểm đã nhập ở lớp ${m.to} được giữ trong mục "đã chuyển lớp" của lớp đó`:'Đã hoàn tác chuyển lớp')}
 // ---------- học sinh nghỉ học (thôi học) ----------
 function quitModal(c,st,pre={}){const so=S.so[c.ten],r=moveRec(c,so,st,'');
   openMd(`<h3>⛔ Học sinh nghỉ học – ${esc(fullHS(st))} (${esc(c.ten)})</h3>
@@ -5362,42 +5374,6 @@ const sameBookValue=(a,b)=>{
   if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
   return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&sameBookValue(a[k],b[k]));
 };
-function mergeBookFields(base,local,remote,mode=''){
-  const isObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
-  return Object.fromEntries([...new Set([...Object.keys(remote),...Object.keys(local)])].flatMap(key=>{
-    const before=base[key],mine=local[key],theirs=remote[key];
-    let value=sameBookValue(before,mine)?theirs:mine;
-    if(mode==='student'&&['att','bt','k15','k50','vg','hb'].includes(key)&&mine&&theirs&&
-       (Array.isArray(mine)||isObject(mine))&&[before??mine,theirs].every(x=>Array.isArray(mine)?Array.isArray(x):isObject(x))){
-      const cells=mergeBookFields(before??{},mine,theirs,['bt','k15','k50'].includes(key)?'grades':'');
-      value=Array.isArray(mine)?Object.assign([],cells):cells;
-    }else if(mode==='book'&&['btNg','k15Ng','k50Ng'].includes(key)){
-      value=Object.assign([],mergeBookFields(before??[],mine??[],theirs??[]));
-    }else if(mode==='grades'&&[before,mine,theirs].every(isObject)){
-      value=mergeBookFields(before,mine,theirs);
-    }
-    return value===undefined?[]:[[key,value]];
-  }));
-}
-function mergeBook(base,local,remote){
-  if(!base||!remote||base.mk!==local.mk||base.mk!==remote.mk)return local;
-  const lists=[base,local,remote].map(book=>new Map(book.st.map(st=>[st.id,st])));
-  if(lists.some((list,i)=>list.has(undefined)||list.has(null)||list.has('')||list.size!==[base,local,remote][i].st.length))return local;
-  // Chỉ ghép theo vị trí nếu các cột vẫn biểu thị cùng buổi.
-  if(!sameBookValue(base.days,local.days)||!sameBookValue(base.days,remote.days)){
-    if(!sameBookValue(base.days,local.days)&&!sameBookValue(base.days,remote.days))return local;
-    const changed=sameBookValue(base.days,local.days)?remote:local;
-    if(base.days?.some((day,i)=>day&&changed.days?.[i]!==day))return local;
-  }
-  const [before,mine,theirs]=lists;
-  const out=mergeBookFields(base,local,remote,'book');
-  out.st=[...new Set([...theirs.keys(),...mine.keys()])].flatMap(id=>{
-    const b=before.get(id),l=mine.get(id),r=theirs.get(id);
-    const st=b&&l&&r?mergeBookFields(b,l,r,'student'):sameBookValue(b,l)?r:l;
-    return st?[st]:[];
-  });
-  return out;
-}
 function installBook(id,book){
   const current=S.so[id];
   if(!current||current.mk!==book.mk){S.so[id]=JSON.parse(JSON.stringify(book),revive);return}
@@ -5433,27 +5409,35 @@ function loadRecords(recs){
   BC.month=S.month;DT.month=mk;CT.month=mk;
 }
 function saveStatus(){
-  const status=SAVE_ERR?'⚠ Chưa lưu được – đang thử lại':SAVING||DIRTY?'Đang lưu…':'✓ Đã lưu';
-  document.querySelectorAll('#saveSt,#soSaveSt').forEach(e=>{e.textContent=status;e.className='savest'+(SAVE_ERR?' err':'')});
+  const giu=so2Giu();
+  const status=giu?'⚠ Sổ '+giu+' chưa lưu – xem khung góc phải':SAVE_ERR?'⚠ Chưa lưu được – đang thử lại':SAVING||DIRTY||so2Cho()||SO2.hoi.size?'Đang lưu…':SO2.lech.size?'⚠ Sổ '+[...SO2.lech][0]+' đã lưu, bảng tổng hợp chưa khớp':'✓ Đã lưu';
+  document.querySelectorAll('#saveSt,#soSaveSt').forEach(e=>{e.textContent=status;e.className='savest'+(SAVE_ERR||giu||SO2.lech.size&&/^⚠/.test(status)?' err':'')});
 }
 let persistT=null, saveTask=null, saveVersion=0, pullAfterSave=false;
-function schedulePersist(){clearTimeout(persistT);DIRTY=true;saveStatus();persistT=setTimeout(persist,1200)}
+/* P0.1: gom thao tác 1,2 giây nhưng không trì hoãn quá 8 giây khi nhập liên tục;
+   lưu lỗi thì chờ tăng dần 5→10→20→40→60 giây (trước đây cứ 5 giây, hoặc sau mỗi lần vẽ lại màn hình, là gửi lại). */
+let dirtyAt=0,saveFails=0,saveRetryAt=0;
+function schedulePersist(){
+  clearTimeout(persistT);const now=Date.now();if(!DIRTY||!dirtyAt)dirtyAt=now;DIRTY=true;saveStatus();so2NhapSom();
+  persistT=setTimeout(persist,Math.max(0,Math.min(1200,dirtyAt+8000-now),saveRetryAt-now));
+}
 function persist(){
   if(saveTask)return saveTask;
-  clearTimeout(persistT);
+  clearTimeout(persistT);dirtyAt=0;
   saveTask=Promise.resolve().then(persistBatch).finally(()=>{
     saveTask=null;
-    if(DIRTY){clearTimeout(persistT);persistT=setTimeout(persist,SAVE_ERR?5000:document.hidden?0:1200)}
+    if(SAVE_ERR){saveFails++;saveRetryAt=Date.now()+Math.min(60000,5000*2**(saveFails-1))*(.85+Math.random()*.3)}else saveFails=saveRetryAt=0;
+    if(DIRTY){clearTimeout(persistT);persistT=setTimeout(persist,SAVE_ERR?saveRetryAt-Date.now():document.hidden?0:1200)}
     else if(pullAfterSave){pullAfterSave=false;setTimeout(pull,0)}
   });
   return saveTask;
 }
-flushApp=async()=>{
+flushApp=async(so)=>{
   while(DIRTY||saveTask){
     await persist();
     if(SAVE_ERR)return false;
   }
-  return true;
+  return so2Xong(so);
 };
 const isRLS=e=>e&&!vlsnIsOldBuild(e)&&(e.code==='42501'||/row-level security|permission denied/i.test(e.message||''));
 async function sbUpsert(rows){ // trả về danh sách khóa bị từ chối vì không có quyền
@@ -5504,39 +5488,422 @@ async function saveStudentList(row){
   }
   throw new Error('Danh sách học sinh mới đang được cập nhật.');
 }
-async function saveBook(row){
-  const base=readBook(SNAP.get(row.k)??STARTUP_DEFAULTS.get(row.k)),local=readBook(row.j);
-  const query=()=>SB.from('records');
-  for(let attempt=0;attempt<5;attempt++){
-    const {data:remote,error}=await query().select('j,updated_at').eq('c','so').eq('id',row.id).maybeSingle();
-    if(error)throw error;
-    const server=readBook(remote?.j);
-    const sameRevision=remote?.j===BOOT_ROWS.get(row.k);
-    const merged=sameRevision?local:mergeBook(base,local,server);
-    const j=JSON.stringify(merged);
-    const changed=!sameBookValue(merged,server);
-    if(changed){
-      const result=remote
-        ? await query().update({j}).eq('c','so').eq('id',row.id).eq('updated_at',remote.updated_at).select('id')
-        : await query().upsert([{c:'so',id:row.id,j}],{onConflict:'c,id',ignoreDuplicates:true}).select('id');
-      if(result.error)throw result.error;
-      if(!result.data?.length)continue;
+/* ----- P0.1: lưu sổ có mã yêu cầu, kiểm phiên bản và bản nháp -----
+   Máy chủ quyết định sổ nào dùng hàm luu_so (so_cau_hinh); sổ không mở thì đi đường cũ (PATCH records theo updated_at), cùng cách ghép và cùng bản nháp.
+   - Mỗi sổ chỉ có một yêu cầu đang bay (req). Gửi lại luôn dùng đúng mã và đúng nội dung cũ, tối đa 2 lần rồi dừng, chờ người dùng.
+   - Bản nháp trong localStorage (theo tài khoản + tab) giữ HAI phần độc lập: req = ảnh chụp đang bay, j = nội dung mới nhất trên màn hình.
+     Chỉ xoá khi máy chủ xác nhận; đường mới bị tắt giữa chừng thì đối chiếu kết quả của req trước, nháp còn nguyên tới khi đường cũ lưu xong.
+   - Không suy ra ý định xoá từ việc thiếu dữ liệu: học sinh chỉ được bỏ khỏi sổ khi có thao tác xoá (so2YXoa), gắn với phiên bản đang xem.
+     Thiếu học sinh / thiếu trường đang có điểm mà không có thao tác → không gửi, hỏi người dùng.
+   - Học sinh nghỉ, chuyển lớp, quay lại: bản ở danh sách mới phải còn đủ dữ liệu của bản cũ. Sang sổ khác: sổ kia lưu xong thì sổ này mới bỏ em ra.
+   - Máy chủ báo bảng tổng hợp chưa khớp (chua_khop) thì không hiện "Đã lưu" bình thường mà hiện cảnh báo.
+   - Hai người sửa trùng một ô: giữ lại, hỏi người dùng; không tự ghi đè.
+   SO2.at: updated_at của đúng bản đang nằm trong BOOT_ROWS. */
+const SO2={on:new Set(),at:new Map(),st:new Map(),hen:null,som:null,tab:'',hong:[],roi:false,lech:new Set(),an:new Set(),hoi:new Map()},SO2_HAN=14*864e5;
+// req: yêu cầu đang bay; giu: đang chờ người dùng; treo: bản máy chủ đến trong lúc chờ; xoa: HS có thao tác xoá; khoa: nơi giữ nháp nếu không phải khoá của tab này
+const so2St=k=>{let s=SO2.st.get(k);if(!s)SO2.st.set(k,s={req:null,lan:0,sau:0,giu:null,treo:null,xoa:new Map(),xoaO:new Map(),cho:false,xoaSo:false,tao:false,khoa:''});return s};
+const so2Ban=k=>{const s=SO2.st.get(k);return !!(s&&(s.req||s.giu))};
+function so2Giu(id){for(const [k,s] of SO2.st)if(s.giu&&(!id||k==='so|'+id))return k.slice(3);return ''}
+function so2Cho(id){for(const [k,s] of SO2.st)if((s.req||s.cho)&&(!id||k==='so|'+id))return true;return false}
+function so2Xong(id){if(!so2Giu(id)&&!so2Cho(id))return true;so2Ve();return false}
+async function so2CauHinh(){
+  try{const {data,error}=await SB.rpc('so_cau_hinh');
+    if(!error)SO2.on=new Set(data?.so||[]);else if(error.code==='PGRST202')SO2.on=new Set()}catch(e){}
+}
+const so2J=id=>{const so=S.so[id];if(!so)return undefined;soPrune(so);return JSON.stringify(so,(k,v)=>k==='voFile'||k==='voFiles'||k==='file'?undefined:v)}; // giống collectAll, chỉ một sổ
+const so2Goc=k=>SNAP.get(k)??STARTUP_DEFAULTS.get(k);
+/* Bản nháp */
+const so2Dau=()=>`vlsn-nhap|${String(BOOT.email||'').toLowerCase()}|`,so2Khoa=(k,s)=>s.khoa||so2Dau()+SO2.tab+'|'+k.slice(3);
+function so2GhiNhap(k){ // true: nháp trên máy đã đúng bằng nội dung mới nhất
+  if(typeof maskOn==='function'&&maskOn())return true; // đang che dữ liệu: màn hình không phải nội dung thật
+  const s=so2St(k),key=so2Khoa(k,s),j=so2J(k.slice(3));
+  try{
+    if(!s.req&&!s.giu&&!s.xoaSo&&(j===undefined||j===so2Goc(k))){localStorage.removeItem(key);s.khoa='';return true}
+    const v=JSON.stringify({v:2,t:Date.now(),goc:BOOT_ROWS.get(k)??null,base:BOOT_ROWS.has(k)?null:so2Goc(k)??null,at:SO2.at.get(k)??null,j:j??null,req:s.req,xoa:[...s.xoa],xoaO:[...s.xoaO],xoaSo:s.xoaSo});
+    localStorage.setItem(key,v);if(localStorage.getItem(key)!==v)throw new Error('ghi nháp không khớp');
+    s.nhapLoi=false;return true;
+  }catch(e){if(!s.nhapLoi){s.nhapLoi=true;toast('⚠ Máy này không giữ được bản nháp – đừng đóng trang khi chưa thấy "Đã lưu"')}return false}
+}
+function so2GhiNhapTat(){if(DIRTY)for(const id of Object.keys(S.so)){const k='so|'+id;if(so2J(id)!==so2Goc(k))so2GhiNhap(k)}}
+// Sổ đang mở: ghi nháp ngay sau khi gõ, không chờ tới lúc gửi
+function so2NhapSom(){clearTimeout(SO2.som);SO2.som=setTimeout(()=>{const id=typeof SOV!=='undefined'&&SOV.cls;if(id&&S.so[id]&&SO2.tab&&so2J(id)!==so2Goc('so|'+id))so2GhiNhap('so|'+id)},250)}
+function so2TruocGhi(ups,cur){
+  for(const [k,s] of SO2.st)if((s.req||s.xoaSo)&&!s.giu&&!ups.some(u=>u.k===k)&&(cur.has(k)||s.xoaSo||s.req?.j===null))ups.push({k,c:'so',id:k.slice(3),j:cur.get(k)?.j??null});
+  for(const u of ups)if(u.c==='so')so2GhiNhap(u.k);
+  ups.sort((a,b)=>(a.c==='so'&&so2SangLop(a.k).length?1:0)-(b.c==='so'&&so2SangLop(b.k).length?1:0)); // sổ nhận học sinh lưu trước, sổ bỏ học sinh lưu sau
+}
+/* Ý định xoá: gọi đúng tại chỗ người dùng bấm xoá */
+function so2YXoa(id,ids,ly,them={}){const k='so|'+id,s=so2St(k);for(const x of ids)if(x!=null&&x!=='')s.xoa.set(String(x),{...them,ly,at:SO2.at.get(k)??null})}
+// Học sinh vừa rời sổ này để sang sổ khác (tái tục, hoàn tác chuyển lớp)
+const so2SangLop=k=>[...(SO2.st.get(k)?.xoa||[])].filter(([,x])=>x.den&&x.at===(SO2.at.get(k)??null));
+function so2XoaSo(id){so2St('so|'+id).xoaSo=true;so2GhiNhap('so|'+id);delete S.so[id];schedulePersist()}
+/* Hợp đồng nội dung, cùng quy tắc với kho.so_soat trên máy chủ. '' là người dùng xoá ô; thiếu khoá, mảng ngắn hơn, null, sai kiểu là mất dữ liệu. */
+const so2CoDl=v=>typeof v==='string'?/[^ \t\n]/.test(v):typeof v==='number'||v===true||(!!v&&typeof v==='object'&&Object.values(v).some(so2CoDl));
+function so2Thieu(o,n,p,L){
+  if(o===n||!so2CoDl(o))return L;
+  if(n==null||typeof n!==typeof o&&(typeof o==='object'||typeof n==='object')||typeof o==='object'&&Array.isArray(o)!==Array.isArray(n)){L.push(p);return L}
+  if(typeof o==='object')for(const k of Object.keys(o))so2Thieu(o[k],n[k],[...p,k],L);
+  return L;
+}
+const SO2_DAU=['days','btNd','k15Nd','k50Nd','btNg','k15Ng','k50Ng','vgDay','dayNote'],SO2_HS=['ho','ten','ma','att','bt','k15','k50','vg'];
+const so2Ds=(so,...f)=>f.flatMap(x=>(Array.isArray(so?.[x])?so[x]:[]).map(q=>x==='st'?q:q?.st)).filter(x=>x&&x.id!=null&&x.id!=='');
+// Chỗ có chữ/số ở bản cũ mà bản mới trống hoặc thiếu; chat: khác giá trị cũng tính
+function so2MatGt(o,n,p,L,chat){
+  if(o&&typeof o==='object'){for(const i of Object.keys(o))so2MatGt(o[i],n==null?undefined:n[i],[...p,i],L,chat)}
+  else if((typeof o==='string'||typeof o==='number')&&so2CoDl(o)&&(n==null||typeof n==='object'||!so2CoDl(n)||chat&&String(n)!==String(o)))L.push(p);
+  return L;
+}
+// Mọi bản sao học sinh trong sổ: ds = st | quit | moved; e = cả dòng nghỉ/chuyển lớp
+function so2BanSao(so){const dem=new Map();return ['st','quit','moved'].flatMap(ds=>(Array.isArray(so?.[ds])?so[ds]:[]).map(x=>{
+  const s=ds==='st'?x:x?.st;if(!s||typeof s!=='object'||ds==='st'&&(s.id==null||s.id===''))return null;
+  const id=s.id!=null&&s.id!==''?String(s.id):`~${s.ho||''} ${s.ten||''}`,d=ds+'|'+id,k=(dem.get(d)||0)+1;dem.set(d,k);return {id,ds,k,s,e:ds==='st'?null:x}}).filter(Boolean))}
+const so2Dong=e=>{const {st,ref,notes,xoa,...x}=e||{};return x},so2Ten=x=>`${x.ho||''} ${x.ten||''}`.trim()||String(x.id);
+/* Học sinh đổi trạng thái (đang học ↔ nghỉ ↔ chuyển lớp) hoặc đang nằm ở danh sách nghỉ/chuyển: cùng quy tắc với kho.so_soat_doi.
+   Trả {mat:[bản sao không còn], doi:[{id,tu,den,thieu,trong}]}: thieu = mất hẳn trường, trong = ô có điểm thành trống. */
+function so2SoatDoi(goc,ban,s,at){
+  const coId=new Set(so2Ds(ban,'st').map(x=>String(x.id))),kq={mat:[],doi:[]};
+  if(jEq(goc.quit,ban.quit)&&jEq(goc.moved,ban.moved)&&so2Ds(goc,'st').every(x=>coId.has(String(x.id))))return kq;
+  const A=so2BanSao(goc),B=so2BanSao(ban),cap=new Map(),dung=new Set(),bo=id=>s.xoa.get(id)?.at===at;
+  for(const a of A){const b=B.find(x=>x.id===a.id&&x.ds===a.ds&&x.k===a.k);if(b){cap.set(a,b);dung.add(b)}}
+  for(const a of A)if(!cap.has(a)){const b=B.find(x=>x.id===a.id&&!dung.has(x));if(b){cap.set(a,b);dung.add(b)}}
+  for(const a of A){const b=cap.get(a);
+    if(!b){
+      if(bo(a.id)||B.some(x=>(x.id===a.id||a.id[0]==='~'&&so2Ten(x.s)===so2Ten(a.s))&&!so2MatGt({...a.s,note:'',notes:''},x.s,[],[],true).length))continue;
+      kq.mat.push(a);continue}
+    if(a.ds==='st'&&b.ds==='st')continue;
+    const thieu=[],trong=[];
+    for(const f of Object.keys(a.s)){if(f==='note'||f==='notes'){if(f==='notes'&&!(f in b.s)&&so2CoDl(a.s[f]))thieu.push([f]);continue}
+      so2Thieu(a.s[f],b.s[f],[f],thieu);if(SO2_HS.includes(f)&&s.xoaO.get(a.id)!==at)so2MatGt(a.s[f],b.s[f],[f],trong)}
+    const dong=[];if(a.ds===b.ds){so2Thieu(so2Dong(a.e),so2Dong(b.e),[],dong);so2MatGt(so2Dong(a.e),so2Dong(b.e),[],dong)}
+    if(thieu.length||trong.length||dong.length)kq.doi.push({id:a.id,ten:so2Ten(a.s),tu:a.ds,ktu:a.k,den:b.ds,kden:b.k,thieu:[...thieu,...dong],trong})}
+  return kq;
+}
+function so2Soat(k,goc,ban){ // null = được gửi; ngược lại là khung hỏi người dùng
+  if(!goc||!ban||goc.mk!==ban.mk)return null; // đổi tháng/sổ mới: máy chủ xét
+  const s=so2St(k),d=so2SoatDoi(goc,ban,s,SO2.at.get(k)??null);
+  if(d.mat.length){const M=[...new Map(d.mat.map(x=>[x.id,x.s]))];return {loai:'thieu',ids:M.map(([id])=>id),ten:M.map(([,x])=>so2Ten(x))}}
+  const L=[],B=new Map(so2Ds(ban,'st').map(x=>[x.id,x]));
+  if(!Array.isArray(ban.st))L.push(['st']);
+  for(const f of SO2_DAU)so2Thieu(goc[f],ban[f],[f],L);
+  for(const x of so2Ds(goc,'st')){const n=B.get(x.id);if(n)for(const f of SO2_HS)so2Thieu(x[f],n[f],['st',x.id,f],L)}
+  return L.length||d.doi.length?{loai:'truong',cho:L,doi:d.doi}:null;
+}
+// Điền chỗ thiếu/trống từ bản cũ, không đè lên chỗ đang có dữ liệu
+function so2BuVao(n,o){
+  if(n==null)return JSON.parse(JSON.stringify(o),revive);
+  if(o&&n&&typeof o==='object'&&typeof n==='object'&&Array.isArray(o)===Array.isArray(n)){for(const i of Object.keys(o))if(so2CoDl(o[i]))n[i]=so2BuVao(n[i],o[i]);return n}
+  return so2CoDl(n)||typeof n==='boolean'||!so2CoDl(o)?n:o;
+}
+function so2Va(id,goc,cho,doi=[]){ // đưa lại đúng những chỗ bị thiếu từ bản máy chủ, giữ mọi thứ khác người dùng vừa nhập
+  const so=S.so[id],sao=v=>JSON.parse(JSON.stringify(v),revive);
+  for(const p of cho){let o=goc,n=so,q=p;
+    if(p[0]==='st'&&p.length>1){o=goc.st.find(x=>x.id===p[1]);n=so.st.find(x=>x.id===p[1]);q=p.slice(2)}
+    q.forEach((f,i)=>{if(!o||!n)return;if(i===q.length-1)n[f]=sao(o[f]);else{o=o[f];n=n[f]}})}
+  const A=so2BanSao(goc),B=so2BanSao(so);
+  for(const d of doi){const a=A.find(x=>x.id===d.id&&x.ds===d.tu&&x.k===d.ktu),b=B.find(x=>x.id===d.id&&x.ds===d.den&&x.k===d.kden);if(!a||!b)continue;
+    so2BuVao(b.s,a.s);if(a.ds===b.ds&&a.e)so2BuVao(b.e,so2Dong(a.e))}
+}
+/* Ghép 3 bên. Trả null nếu không ghép được theo cột; xd = các ô hai bên cùng sửa khác nhau (chưa có lựa chọn). */
+const SO2_O=['att','bt','k15','k50','vg','btNd','k15Nd','k50Nd','btNg','k15Ng','k50Ng','vgDay'];
+const so2Key=(p,r)=>JSON.stringify([p,r===undefined?null:r]);
+function so2Ghep(base,local,remote,chon={}){
+  if(!base||!local||!remote||base.mk!==local.mk||base.mk!==remote.mk)return null;
+  const M=[base,local,remote].map(b=>new Map(b.st.map(x=>[x.id,x])));
+  if(M.some((m,i)=>m.has(undefined)||m.has(null)||m.has('')||m.size!==[base,local,remote][i].st.length))return null;
+  const dl=!sameBookValue(base.days,local.days),dr=!sameBookValue(base.days,remote.days);
+  if(dl&&dr&&!sameBookValue(local.days,remote.days))return null;
+  if(dl!==dr&&base.days?.some((d,i)=>d&&(dl?local:remote).days?.[i]!==d))return null;
+  const xd=[],trung=(p,b,l,r)=>{const c=chon[so2Key(p,r)];if(c==='ho')return r;if(c!=='toi')xd.push({p,b,l,r});return l};
+  const go=(b,l,r,p)=>{
+    if(sameBookValue(l,r)||sameBookValue(b,r))return l;
+    if(sameBookValue(b,l))return r;
+    if(isPlainObj(l)&&isPlainObj(r)&&(b===undefined||isPlainObj(b))){
+      const out={};for(const k of new Set([...Object.keys(r),...Object.keys(l)])){const v=go(b?.[k],l[k],r[k],[...p,k]);if(v!==undefined)out[k]=v}return out}
+    if(Array.isArray(l)&&Array.isArray(r)&&(b===undefined||Array.isArray(b))){
+      const B=b||[],key=p[p.length-1];
+      if(SO2_O.includes(key)&&l.length>=B.length&&r.length>=B.length)
+        return Array.from({length:Math.max(l.length,r.length)},(_,i)=>i>=l.length?r[i]:i>=r.length?l[i]:go(B[i],l[i],r[i],[...p,i]));
+      // danh sách chỉ thêm vào cuối (nghỉ, chuyển lớp, ghi chú…): giữ phần thêm của cả hai
+      const dau=A=>B.every((x,i)=>sameBookValue(x,A[i]));
+      if(!SO2_O.includes(key)&&dau(l)&&dau(r))return [...r,...l.slice(B.length).filter(x=>!r.some(y=>sameBookValue(x,y)))];
     }
-    const current=collectAll().get(row.k);
-    let savedSnapshot=j;
-    if(current){
-      const live=readBook(current.j);
-      const result=mergeBook(local,live,merged);
-      if(!sameBookValue(live,result)){installBook(row.id,result);requestQuietRender()}
-      if(sameBookValue(result,merged))savedSnapshot=JSON.stringify(S.so[row.id]);
+    return trung(p,b,l,r);
+  };
+  const out={};for(const k of new Set([...Object.keys(remote),...Object.keys(local)]))if(k!=='st'&&k!=='quit'&&k!=='moved'){const v=go(base[k],local[k],remote[k],[k]);if(v!==undefined)out[k]=v}
+  const [B,L,R]=M;out.st=[];
+  /* Danh sách nghỉ/chuyển lớp ghép theo từng học sinh. Một máy đổi trạng thái của em, máy kia sửa điểm của em:
+     phần sửa đi theo em sang danh sách mới, không hỏi "giữ em hay bỏ em" và không để mất ô nào. */
+  const D=[base,local,remote].map(b=>new Map(so2BanSao(b).filter(x=>x.ds!=='st').map(x=>[x.ds+'|'+x.id+'|'+x.k,x]))),theo=new Map();
+  for(const ds of ['quit','moved']){const ra=[];
+    for(const key of new Set([...D[2].keys(),...D[1].keys()])){if(!key.startsWith(ds+'|'))continue;const [b,l,r]=D.map(m=>m.get(key)),x=l||r,id=x.s.id;
+      if(b&&!(l&&r)&&(sameBookValue(b.e,x.e)||(l?R:L).has(id))){if(!sameBookValue(b.s,x.s))theo.set(id,{b:b.s,x:x.s,l:!!l});continue} // máy kia đã đưa em ra khỏi danh sách này
+      let e=x.e;
+      if(l&&r){const gocS=b?.s||B.get(id);e={...(b?go({...b.e,st:0},{...l.e,st:0},{...r.e,st:0},[ds,id]):r.e),st:go(gocS,l.s,r.s,['st',id])}}
+      else if(!b){const kia=(l?R:L).get(id),gocS=B.get(id);if(kia&&gocS&&!sameBookValue(kia,gocS))e={...x.e,st:l?go(gocS,x.s,kia,['st',id]):go(gocS,kia,x.s,['st',id])}}
+      ra.push(e)}
+    if(ra.length||local[ds]||remote[ds])out[ds]=ra}
+  const roi=new Set(so2Ds(out,'quit','moved').map(x=>x.id));
+  for(const id of new Set([...R.keys(),...L.keys()])){const b=B.get(id),l=L.get(id),r=R.get(id);let v;
+    const t=theo.get(id);
+    if(l&&r)v=go(b,l,r,['st',id]);
+    else if(roi.has(id)&&b)continue; // đã sang danh sách nghỉ/chuyển lớp ở trên
+    else if(t&&(l||r))v=t.l?go(t.b,t.x,r||l,['st',id]):go(t.b,l||r,t.x,['st',id]);
+    else if(!b)v=l||r;
+    else if(l)v=sameBookValue(b,l)?undefined:trung(['st',id],b,l,undefined);
+    else v=sameBookValue(b,r)?undefined:trung(['st',id],b,undefined,r);
+    if(v)out.st.push(v)}
+  // thứ tự dòng: máy này có đổi thứ tự thì theo máy này
+  const tt=x=>x.st.map(s=>s.id).filter(i=>B.has(i)&&L.has(i)&&R.has(i)).join('|');
+  if(tt(local)!==tt(base)&&tt(remote)===tt(base)){const vt=new Map(local.st.map((s,i)=>[s.id,i]));out.st.sort((a,b)=>(vt.get(a.id)??1e9)-(vt.get(b.id)??1e9))}
+  return {so:out,xd};
+}
+function so2HopNhat(k,id,serverJ,at,chon){ // 'doi' | 'xong' | 'giu'
+  const s=so2St(k),lj=so2J(id);
+  if(!serverJ){s.giu={loai:'mat'};s.treo=null;so2GhiNhap(k);so2Ve();return 'giu'}
+  // bản trên máy đang thiếu dữ liệu thì phải hỏi trước, không ghép (ghép sẽ đệm ô trống vào chỗ bị mất)
+  const l=BOOT_ROWS.has(k)&&lj?so2Soat(k,JSON.parse(BOOT_ROWS.get(k)),JSON.parse(lj)):null;
+  if(l){s.giu=l;s.treo={c:'so',id,j:serverJ,updated_at:at};so2GhiNhap(k);so2Ve();return 'giu'}
+  const local=readBook(lj),server=readBook(serverJ),g=so2Ghep(readBook(so2Goc(k)),local,server,chon);
+  if(!g||g.xd.length){s.giu={loai:g?'trung':'cau_truc',xd:g?.xd||[],server:serverJ,at,chon:chon||{}};s.treo=null;so2GhiNhap(k);so2Ve();saveStatus();return 'giu'}
+  s.giu=s.treo=null;const doi=!sameBookValue(local,g.so);
+  // ý định xoá đi theo phiên bản mới: em đó không ai sửa thêm, hoặc người dùng vừa chọn "Của tôi"
+  for(const x of server.st)if(!g.so.st.some(y=>y.id===x.id)){const y=s.xoa.get(String(x.id));if(y)y.at=at;else if(chon&&!so2Ds(g.so,'quit','moved').some(z=>z.id===x.id))s.xoa.set(String(x.id),{ly:'chon_khi_trung',at})}
+  for(const [x,y] of s.xoa)if(y.at!==at&&!so2BanSao(g.so).some(z=>z.id===x)&&so2BanSao(readBook(BOOT_ROWS.get(k)||so2Goc(k))).some(z=>z.id===x&&so2BanSao(server).some(w=>w.id===x&&w.ds===z.ds&&sameBookValue(w.s,z.s))))y.at=at;
+  if(doi){installBook(id,g.so);requestQuietRender()}
+  STARTUP_DEFAULTS.delete(k);SNAP.set(k,JSON.stringify(server));BOOT_ROWS.set(k,serverJ);SRV_J.set(k,serverJ);SO2.at.set(k,at);SNAP_AT.set(k,at);
+  return doi?'doi':'xong';
+}
+// Nội dung sắp gửi. null: không còn gì để gửi; 'giu': phải hỏi người dùng
+async function so2ChuanBi(k,id){
+  const s=so2St(k);
+  if(s.xoaSo){const at=SO2.at.get(k)??null;return {at,j:null,y:{at,xoa_so:true}}}
+  let j=so2J(id);s.cho=false;if(j===undefined||j===so2Goc(k))return null;
+  if(BOOT_ROWS.has(k)&&SO2.at.has(k)){
+    const gocJ=BOOT_ROWS.get(k),at=SO2.at.get(k),l=so2Soat(k,JSON.parse(gocJ),JSON.parse(j));
+    if(l){s.giu=l;so2GhiNhap(k);so2Ve();return 'giu'}
+    if(sameBookValue(readBook(j),readBook(gocJ))){SNAP.set(k,j);return null}
+    // học sinh sang sổ khác mà sổ kia chưa lên máy chủ: gửi trước mọi thay đổi khác, giữ em ở sổ này, lượt sau mới bỏ
+    const cho=so2SangLop(k).filter(([,x])=>S.so[x.den]&&(so2J(x.den)!==so2Goc('so|'+x.den)||so2Ban('so|'+x.den))).map(([x])=>x);
+    if(cho.length){const goc=JSON.parse(gocJ),ban=JSON.parse(j);
+      for(const x of so2BanSao(goc))if(cho.includes(x.id)&&!so2BanSao(ban).some(y=>y.id===x.id&&y.ds===x.ds))(ban[x.ds]??=[]).push(x.ds==='st'?x.s:x.e);
+      s.cho=true;s.sau=Date.now()+1500;so2Hen();j=JSON.stringify(ban);if(sameBookValue(readBook(j),readBook(gocJ)))return null}
+    const xoaO=[...s.xoaO].filter(([,x])=>x===at).map(([x])=>x);
+    return {at,j,y:{at,xoa:[...s.xoa].filter(([x,y])=>y.at===at&&!cho.includes(x)).map(([id,x])=>({id,ly:x.ly,...(x.den?{den:x.den,id_kia:x.id_kia||id}:{})})),...(xoaO.length?{xoa_o:xoaO}:{})}};
+  }
+  const {data,error}=await SB.from('records').select('j,updated_at').eq('c','so').eq('id',id).maybeSingle();
+  if(error)throw error;
+  if(data?.j)return so2HopNhat(k,id,data.j,data.updated_at)==='giu'?'giu':so2ChuanBi(k,id);
+  if(data&&!s.tao){s.giu={loai:'mat'};so2GhiNhap(k);so2Ve();return 'giu'}
+  return {at:null,j,y:{tao:true}};
+}
+function so2DaLuu(k,id,j,at){ // máy chủ xác nhận đang giữ đúng nội dung j
+  const s=so2St(k);s.req=null;s.lan=0;if(!s.cho)s.sau=0;s.tao=false;s.xoaO.clear();
+  if(j===null){[SNAP,BOOT_ROWS,SRV_J,SNAP_AT,SO2.at].forEach(m=>m.delete(k));s.xoaSo=false;s.xoa.clear();delete S.so[id];requestQuietRender()}
+  else{
+    STARTUP_DEFAULTS.delete(k);SNAP.set(k,j);BOOT_ROWS.set(k,j);SRV_J.set(k,j);SO2.at.set(k,at);SNAP_AT.set(k,at);
+    if(s.xoa.size){const con=new Set(so2BanSao(JSON.parse(j)).map(x=>x.id));for(const [x,y] of s.xoa)if(!con.has(x))s.xoa.delete(x);else y.at=at}
+  }
+  const treo=s.treo;s.treo=null;if(treo&&Date.parse(treo.updated_at)>Date.parse(at)&&applyRemote([treo]))requestQuietRender();
+  so2GhiNhap(k);so2Ve();
+}
+async function so2Luu(row){ // true: máy chủ vừa có nội dung mới
+  const k=row.k,id=row.id,s=so2St(k);
+  if(s.giu?.loai==='mang'&&s.giu.j!==so2J(id)&&Date.now()-s.giu.t>10000){s.giu=null;s.lan=s.sau=0;so2Ve()} // người dùng nhập tiếp → thử một lượt mới
+  if(s.giu||s.sau>Date.now()&&!s.cho)return false;
+  if(!SO2.on.has(id)&&!s.req)return so2LuuCu(k,id);
+  let coDoi=false;
+  for(let vong=0;vong<5;vong++){
+    let moi=false;
+    if(!s.req){
+      const c=await so2ChuanBi(k,id);if(c==='giu')return coDoi;if(!c)break;
+      s.req={id:crypto.randomUUID(),...c,t:Date.now()};moi=true;so2GhiNhap(k);
     }
-    SNAP.set(row.k,savedSnapshot);
-    BOOT_ROWS.set(row.k,changed?j:remote.j);
-    STARTUP_DEFAULTS.delete(row.k);
-    if(!sameRevision&&merged===local)pullAfterSave=true;
-    return changed;
+    const r=s.req;
+    const {data,error,status}=await SB.rpc('luu_so',{p_id:id,p_req:r.id,p_at:r.at,p_j:r.j,p_y:r.y});
+    if(error)return await so2Loi(k,id,error,status)||coDoi;
+    const kq=data.ket_qua;
+    if(kq==='da_luu'||kq==='chua_khop'||kq==='khong_doi'||kq==='da_xoa'||kq==='mat'&&r.j===null){
+      coDoi||=kq==='da_luu'||kq==='chua_khop';so2DaLuu(k,id,r.j,data.at);so2Lech(id,kq==='chua_khop');
+      if(moi)break;continue;
+    }
+    s.req=null;s.lan=s.sau=0;
+    if(kq==='mat'){s.giu={loai:'mat'};so2GhiNhap(k);so2Ve();return coDoi}
+    if(kq==='xung_dot'){
+      if(r.j===null){s.xoaSo=false;S.so[id]=readBook(data.j);applyRemote([{c:'so',id,j:data.j,updated_at:data.at}],true);so2GhiNhap(k);requestQuietRender();toast('Sổ '+id+' vừa được người khác sửa nên chưa xoá');return coDoi}
+      if(so2HopNhat(k,id,data.j,data.at)==='giu')return coDoi;
+      if(vong===4)DIRTY=true;continue;
+    }
+    s.giu={loai:'loi',tin:data.tin||'Máy chủ trả lời lạ: '+kq};so2GhiNhap(k);so2Ve();return coDoi;
+  }
+  so2GhiNhap(k);
+  return coDoi;
+}
+/* Đường cũ: PATCH records theo updated_at. Cùng cách kiểm, cách ghép, bản nháp; ý định xoá gửi qua header cho trigger canh trên máy chủ. */
+async function so2LuuCu(k,id){
+  const s=so2St(k),b=()=>SB.from('records'),dau=y=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(y))));
+  for(let vong=0;vong<5;vong++){
+    const c=await so2ChuanBi(k,id);if(c==='giu')return false;if(!c){so2GhiNhap(k);return false}
+    let q;
+    if(c.at){q=b().update({j:c.j}).eq('c','so').eq('id',id).eq('updated_at',c.at).select('updated_at');if(c.j===null||c.y.xoa.length||c.y.xoa_o)q=q.setHeader('x-vlsn-y-dinh',dau(c.y))}
+    else q=s.tao?b().update({j:c.j}).eq('c','so').eq('id',id).is('j',null).select('updated_at'):b().upsert([{c:'so',id,j:c.j}],{onConflict:'c,id',ignoreDuplicates:true}).select('updated_at');
+    const {data,error}=await q;
+    if(error){
+      if(isRLS(error)||vlsnIsOldBuild(error)||/VLSN_/.test(error.message||'')){s.giu={loai:'loi',tin:so2Tin(error)};so2GhiNhap(k);so2Ve();return false}
+      so2GhiNhap(k);throw error; // chưa rõ đã ghi hay chưa: nháp còn nguyên, lần sau so updated_at rồi ghép
+    }
+    if(data?.length){so2DaLuu(k,id,c.j,data[0].updated_at);so2HoiKhop(id);return true}
+    const r=await b().select('j,updated_at').eq('c','so').eq('id',id).maybeSingle();if(r.error)throw r.error;
+    if(!r.data?.j){
+      if(c.j===null){so2DaLuu(k,id,null,r.data?.updated_at);return true}
+      if(c.at||r.data){s.giu={loai:'mat'};so2GhiNhap(k);so2Ve();return false}
+      continue;
+    }
+    if(r.data.updated_at===c.at){s.giu={loai:'loi',tin:'Bạn không có quyền lưu sổ này'};so2GhiNhap(k);so2Ve();return false}
+    if(c.j===null){s.xoaSo=false;S.so[id]=readBook(r.data.j);applyRemote([{c:'so',id,j:r.data.j,updated_at:r.data.updated_at}],true);so2GhiNhap(k);toast('Sổ '+id+' vừa được người khác sửa nên chưa xoá');return false}
+    if(so2HopNhat(k,id,r.data.j,r.data.updated_at)==='giu')return false;
   }
   throw new Error('Sổ đang được cập nhật.');
+}
+/* Đường mới bị tắt/gỡ khi còn một yêu cầu chưa rõ kết quả. "Không tìm thấy hàm" chỉ nói về LẦN GỌI NÀY, không chứng minh lần trước chưa ghi.
+   → đọc bản đang nằm trên máy chủ: đúng nội dung đã gửi = đã ghi; còn nguyên phiên bản cũ = chưa ghi; khác cả hai = ghép 3 bên, trùng ô thì hỏi. */
+async function so2DoiChieu(k,id){
+  const s=so2St(k),r=s.req;
+  const {data,error}=await SB.from('records').select('j,updated_at').eq('c','so').eq('id',id).maybeSingle();
+  if(error){so2GhiNhap(k);throw error} // giữ nguyên req + nháp, lượt sau đối chiếu lại
+  if(r.j!==null&&data?.j&&data.updated_at!==r.at&&sameBookValue(readBook(data.j),readBook(r.j))){so2DaLuu(k,id,data.j,data.updated_at);return so2LuuCu(k,id)}
+  if(r.j===null&&!data?.j){so2DaLuu(k,id,null,data?.updated_at);return true}
+  s.req=null;s.lan=s.sau=0;
+  if((data?.updated_at??null)!==(r.at??null)&&r.j!==null&&so2HopNhat(k,id,data?.j,data?.updated_at)==='giu')return false;
+  so2GhiNhap(k);return so2LuuCu(k,id);
+}
+/* Sổ đã nằm trên máy chủ nhưng bảng tổng hợp chưa khớp: không được hiện như lưu xong bình thường */
+function so2Lech(id,lech){if(lech===SO2.lech.has(id))return;if(lech)SO2.lech.add(id);else{SO2.lech.delete(id);SO2.an.delete(id)}so2Ve()}
+// Đường cũ không trả tình trạng bảng tổng hợp nên hỏi lại ngay sau khi lưu; chưa có câu trả lời thì chưa hiện "Đã lưu". Máy chủ chưa có hàm so_khop hoặc quá 6 giây: thôi hỏi.
+function so2HoiKhop(id,ms=200){clearTimeout(SO2.hoi.get(id));const xong=()=>{SO2.hoi.delete(id);saveStatus()};
+  SO2.hoi.set(id,setTimeout(async()=>{const h=setTimeout(xong,6000);try{const {data,error}=await SB.rpc('so_khop',{p_id:id});if(!error&&typeof data==='boolean')so2Lech(id,!data)}catch(e){}clearTimeout(h);xong()},ms));saveStatus()}
+const so2Tin=e=>vlsnIsOldBuild(e)?'Web đang chạy bản cũ, cần tải lại trang':/phụ trách|Chỉ quản trị/.test(e.message||'')?e.message:e.code==='42501'?'Bạn không có quyền lưu sổ này':String(e.message||'').replace(/^VLSN_[A-Z_]+: /,'');
+async function so2Loi(k,id,error,status){
+  const s=so2St(k);
+  if(error.code==='PGRST202'||String(error.message).includes('VLSN_TAT')){SO2.on.delete(id);s.lan=s.sau=0;return so2DoiChieu(k,id)}
+  if(!status||status===401||status===408||status===425||status===429||status>=500){ // chưa rõ đã ghi hay chưa: giữ nguyên mã + nội dung
+    s.lan++;
+    if(s.lan<=2&&status!==401){s.sau=Math.max(Date.now()+1000*2**(s.lan-1)*(.75+Math.random()*.5),window.vlsnChoToi||0);so2Hen()}
+    else{s.lan=s.sau=0;s.giu={loai:'mang',j:so2J(id),t:Date.now(),tin:status===401?'Phiên đăng nhập đã hết hạn':'Máy chủ chưa phản hồi'};so2Ve()}
+  }else{s.req=null;s.lan=s.sau=0;s.giu={loai:'loi',tin:so2Tin(error)};so2Ve()}
+  so2GhiNhap(k);return false; // luôn ghi nội dung MỚI NHẤT trên màn hình, không phải nội dung của lần gửi vừa lỗi
+}
+// Sổ biến mất khỏi bộ nhớ: chỉ xoá trên máy chủ khi có so2XoaSo; không thì đưa lại, không suy ra là xoá
+function so2MatSo(k){const id=k.slice(3),j=BOOT_ROWS.get(k)??SNAP.get(k);if(so2St(k).xoaSo||so2St(k).req)return;
+  if(j){S.so[id]=JSON.parse(j,revive);normalizeBook(S.so[id]);SNAP.set(k,so2J(id));requestQuietRender();toast('Sổ '+id+' bị mất khỏi màn hình ngoài ý muốn – đã đưa lại từ bản máy chủ')}}
+function so2Hen(){clearTimeout(SO2.hen);const n=Math.min(...[...SO2.st.values()].filter(s=>s.sau&&!s.giu).map(s=>s.sau));
+  if(Number.isFinite(n))SO2.hen=setTimeout(()=>{DIRTY=true;saveRetryAt=0;persist().then(so2Hen)},Math.max(50,n-Date.now()+20))}
+function so2ThuLai(id){let co=false;for(const [k,s] of SO2.st)if(s.giu?.loai==='mang'&&(!id||k==='so|'+id)){s.giu=null;s.lan=s.sau=0;co=true}if(co){so2Ve();schedulePersist()}}
+/* Khung xử lý ở góc phải dưới */
+const so2Gt=v=>v===undefined||v===null||v===''?'(trống)':typeof v==='object'?(v.ho||v.ten?`${v.ho||''} ${v.ten||''}`.trim():JSON.stringify(v).slice(0,60)):String(v);
+function so2Nhan(x,k){const [a,id,g,i,f]=x.p;if(a!=='st')return x.p.join(' › ');
+  const st=x.b||{},h=S.so[k.slice(3)]?.st.find(s=>s.id===id)||(x.p.length===2?st:{});
+  const ten=`${h.ho||''} ${h.ten||''}`.trim()||id;if(!g)return ten+' (cả dòng học sinh)';
+  return ten+' – '+({att:'Điểm danh buổi',bt:'BTVN',k15:'KT 15p',k50:'KT 50p',vg:'Vở ghi',hb:'Học bù buổi'}[g]||g)+(i!==undefined?' '+(+i+1||i):'')+({p:' (điểm)',d:' (điểm)',nx:' (nhận xét)',m:' (đánh dấu)'}[f]||'')}
+function so2Ve(){
+  const L=[...SO2.st].filter(([,s])=>s.giu),lech=[...SO2.lech].filter(x=>!SO2.an.has(x));let e=document.getElementById('so2x');
+  if(!L.length&&!SO2.hong.length&&!lech.length){e?.remove();saveStatus();return}
+  if(!e){e=document.createElement('div');e.id='so2x';e.setAttribute('role','alertdialog');e.setAttribute('aria-label','Sổ chưa lưu được');
+    e.style.cssText='position:fixed;right:12px;bottom:12px;z-index:9999;width:min(460px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;color:#222;border:2px solid #C0392B;border-radius:12px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:14px';document.body.append(e);
+    e.addEventListener('click',ev=>{const b=ev.target.closest('button[data-so2]');if(b)so2Bam(b.dataset.k,b.dataset.so2,b.dataset.i)})}
+  const nut=(k,v,t,i='',on)=>`<button type="button" class="btn${on?' pri':''}" data-so2="${v}" data-k="${esc(k)}" data-i="${i}">${t}</button>`,ke=A=>esc(A.slice(0,8).join(', '))+(A.length>8?'…':'');
+  e.innerHTML=L.map(([k,s])=>{const g=s.giu,t=`<b>Sổ ${esc(k.slice(3))}</b> `;
+    if(g.loai==='trung')return `<div style="margin:6px 0">${t}– người khác vừa sửa trùng ${g.xd.length} chỗ. Chọn giá trị muốn giữ:
+      ${g.xd.map((x,i)=>{const c=g.chon[so2Key(x.p,x.r)];return `<div style="border-top:1px solid #eee;padding:6px 0">${esc(so2Nhan(x,k))}<br>${nut(k,'toi','Của tôi: '+esc(so2Gt(x.l)),i,c==='toi')} ${nut(k,'ho','Người khác: '+esc(so2Gt(x.r)),i,c==='ho')}</div>`}).join('')}
+      <div class="row">${nut(k,'het_toi','Giữ hết của tôi')} ${nut(k,'het_ho','Lấy hết của người khác')} ${nut(k,'ap','Áp dụng','',g.xd.every(x=>g.chon[so2Key(x.p,x.r)]))}</div></div>`;
+    if(g.loai==='cau_truc')return `<div style="margin:6px 0">${t}– người khác đã đổi cột/tháng của sổ này nên không tự ghép được. Bản của bạn vẫn được giữ trên máy.<div class="row">${nut(k,'bo','Lấy bản của người khác')} ${nut(k,'de','Dùng bản của tôi, thay bản kia')}</div></div>`;
+    if(g.loai==='thieu')return `<div style="margin:6px 0">${t}– bản trên máy này thiếu ${g.ids.length} học sinh (${ke(g.ten)}) nhưng không có thao tác xoá nào. Chưa gửi gì lên máy chủ.<div class="row">${nut(k,'kp','Khôi phục','',1)} ${nut(k,'xoa','Đúng là tôi muốn xoá')}</div></div>`;
+    if(g.loai==='truong'){const N=[...g.cho.map(p=>so2Nhan({p},k)),...g.doi.flatMap(d=>[...new Map([...d.thieu,...d.trong].map(p=>[p.join(),p])).values()].map(p=>`${d.ten} (${{st:'đang học',quit:'đã nghỉ',moved:'đã chuyển lớp'}[d.den]}) – ${so2Nhan({p:['st',d.id,...p]},k).split(' – ').pop()}`))];return `<div style="margin:6px 0">${t}– bản trên máy này bị mất ${N.length} chỗ đang có dữ liệu (${ke(N)}). Chưa gửi gì lên máy chủ.<div class="row">${nut(k,'kp','Khôi phục','',1)}${!g.cho.length&&g.doi.every(d=>!d.thieu.length)?' '+nut(k,'xoa_o','Đúng là tôi đã xoá các ô này'):''}</div></div>`}
+    if(g.loai==='mat')return `<div style="margin:6px 0">${t}– sổ đã bị xoá trên máy chủ.<div class="row">${nut(k,'bo','Bỏ bản của tôi')} ${nut(k,'tao','Tạo lại bằng bản của tôi')}</div></div>`;
+    return `<div style="margin:6px 0">${t}– ${esc(g.tin||'')}. Nội dung vừa nhập vẫn được giữ trên máy này.<div class="row">${nut(k,'thu','Thử lưu lại','',1)} ${g.loai==='loi'?nut(k,'bo','Bỏ thay đổi của tôi'):''}</div></div>`}).join('')
+   +lech.map(x=>`<div style="margin:6px 0" data-lech="${esc(x)}"><b>Sổ ${esc(x)}</b> – nội dung đã nằm đủ trên máy chủ, nhưng bảng tổng hợp chưa khớp với sổ. Báo quản trị đối soát sổ này.<div class="row">${nut('so|'+x,'khop','Kiểm tra lại','',1)} ${nut('so|'+x,'an_khop','Ẩn khung này')}</div></div>`).join('')
+   +(SO2.hong.length?`<div style="margin:6px 0">Có ${SO2.hong.length} bản nháp cũ trên máy này không đọc được (sổ ${ke(SO2.hong.map(x=>x.split('|').pop()))}). Chưa xoá gì; tự hết hạn sau 14 ngày.<div class="row">${nut('','hong_tai','Tải về máy')} ${nut('','hong_xoa','Xoá')} ${nut('','hong_an','Để sau')}</div></div>`:'');
+  saveStatus();
+}
+async function so2Bam(k,v,i){
+  if(v.startsWith('hong_')){
+    if(v==='hong_tai'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([SO2.hong.map(x=>x+'\n'+localStorage.getItem(x)).join('\n\n')],{type:'text/plain'}));a.download='ban-nhap-hong.txt';a.click();return}
+    if(v==='hong_xoa')SO2.hong.forEach(x=>localStorage.removeItem(x));
+    SO2.hong=[];so2Ve();return}
+  if(v==='khop'){so2HoiKhop(k.slice(3),0);return}
+  if(v==='an_khop'){SO2.an.add(k.slice(3));so2Ve();return}
+  const s=so2St(k),g=s.giu,id=k.slice(3);if(!g)return;
+  if(v==='toi'||v==='ho'){const x=g.xd[+i];g.chon[so2Key(x.p,x.r)]=v;so2Ve();return}
+  if(v==='het_toi'||v==='het_ho'){g.xd.forEach(x=>g.chon[so2Key(x.p,x.r)]=v.slice(4));v='ap'}
+  const treo=()=>{const t=s.treo;if(t)so2HopNhat(k,id,t.j,t.updated_at)}; // bản máy chủ đến trong lúc chờ: ghép sau khi đã xử lý xong phần thiếu
+  if(v==='ap'){if(!g.xd.every(x=>g.chon[so2Key(x.p,x.r)]))return;const t=s.treo;so2HopNhat(k,id,t?t.j:g.server,t?t.updated_at:g.at,g.chon)}
+  else if(v==='kp'){const goc=JSON.parse(BOOT_ROWS.get(k),revive),so=S.so[id];s.giu=null;
+    if(g.loai==='thieu')for(const f of ['st','quit','moved'])(goc[f]||[]).forEach((x,vt)=>{const hs=f==='st'?x:x?.st;if(hs&&g.ids.includes(String(hs.id))&&!(so[f]??=[]).some(y=>String((f==='st'?y:y?.st)?.id)===String(hs.id)))so[f].splice(vt,0,x)});
+    else{so2Va(id,goc,g.cho,g.doi);normalizeBook(so)}
+    treo()}
+  else if(v==='xoa'){so2YXoa(id,g.ids,'xac_nhan');s.giu=null;treo()}
+  else if(v==='xoa_o'){for(const d of g.doi)s.xoaO.set(d.id,SO2.at.get(k)??null);s.giu=null;treo()}
+  else if(v==='de'){const sv=readBook(g.server);SNAP.set(k,JSON.stringify(sv));BOOT_ROWS.set(k,g.server);SO2.at.set(k,g.at);s.giu=null}
+  else if(v==='tao'){BOOT_ROWS.delete(k);SO2.at.delete(k);SNAP.delete(k);s.tao=true;s.giu=null}
+  else if(v==='thu')s.giu=null;
+  else if(v==='bo'){
+    const {data,error}=await SB.from('records').select('c,id,j,updated_at').eq('c','so').eq('id',id).maybeSingle();
+    if(error){toast('Chưa tải được bản trên máy chủ – thử lại sau');return}
+    localStorage.removeItem(so2Khoa(k,s));SO2.st.delete(k);applyRemote([data||{c:'so',id,j:null}],true);so2GhiNhap(k)}
+  so2GhiNhap(k);so2Ve();rerender();schedulePersist();
+}
+/* Đăng xuất khi còn nội dung chưa lên máy chủ: phải hỏi, vì máy có thể dùng chung. true = cứ đăng xuất */
+function so2HoiDangXuat(){return new Promise(res=>{
+  const dau=so2Dau(),cua=()=>Object.keys(localStorage).filter(x=>x.startsWith(dau)||x.startsWith(dau.replace('vlsn-nhap|','vlsn-nhap-hong|')));
+  so2GhiNhapTat();const so=[...new Set(cua().map(x=>x.split('|').pop()))];
+  document.getElementById('so2thoat')?.remove();const e=document.createElement('div');e.id='so2thoat';e.setAttribute('role','alertdialog');e.setAttribute('aria-label','Đăng xuất khi chưa lưu xong');
+  e.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  e.innerHTML=`<div style="background:#fff;color:#222;border-radius:12px;padding:16px;max-width:460px"><h3 style="margin:0 0 8px">Còn nội dung chưa lưu lên máy chủ</h3>
+    <p style="margin:0 0 12px">${so.length?'Sổ chưa lưu: <b>'+esc(so.join(', '))+'</b>.':'Có thay đổi ngoài sổ theo dõi chưa lưu, đăng xuất sẽ mất.'} Nếu đây là máy dùng chung, hãy chọn xoá khỏi máy hoặc ở lại lưu cho xong. Bản giữ lại chỉ mở được bằng tài khoản của bạn trên web, tự hết hạn sau 14 ngày.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn pri" data-v="o_lai">Ở lại</button> <button type="button" class="btn" data-v="giu">Đăng xuất, giữ trên máy này</button> <button type="button" class="btn" data-v="xoa">Đăng xuất, xoá khỏi máy này</button></div></div>`;
+  e.addEventListener('click',ev=>{const v=ev.target.closest('button')?.dataset.v;if(!v)return;e.remove();if(v==='o_lai')return res(false);
+    SO2.roi=true;clearTimeout(SO2.som);clearTimeout(persistT);if(v==='xoa')cua().forEach(x=>localStorage.removeItem(x));res(true)});
+  document.body.append(e)})}
+async function so2KhoiDong(){
+  const giuTab=t=>new Promise(res=>{if(!navigator.locks)return res(true);navigator.locks.request('vlsn-tab|'+t,{ifAvailable:true},l=>{res(!!l);return l?new Promise(()=>{}):undefined}).catch(()=>res(true))});
+  try{SO2.tab=sessionStorage.getItem('vlsn-tab')||''}catch(e){}
+  if(!SO2.tab||!await giuTab(SO2.tab)){SO2.tab=nid('t');await giuTab(SO2.tab)} // nhân đôi tab chép cả sessionStorage → cần mã riêng
+  try{sessionStorage.setItem('vlsn-tab',SO2.tab)}catch(e){}
+  await so2CauHinh();setInterval(so2CauHinh,300000);
+  const doc=x=>{try{return JSON.parse(localStorage.getItem(x))}catch(e){}},dau=so2Dau(),dauHong=dau.replace('vlsn-nhap|','vlsn-nhap-hong|'),xong=[];let ks=[];
+  try{
+    // máy dùng chung: nháp của mọi tài khoản đều có hạn
+    for(const x of Object.keys(localStorage))if(/^vlsn-nhap(-hong)?\|/.test(x)){const t=doc(x)?.t;if(t&&Date.now()-t>SO2_HAN)localStorage.removeItem(x)}
+    ks=Object.keys(localStorage).filter(x=>x.startsWith(dau));SO2.hong=Object.keys(localStorage).filter(x=>x.startsWith(dauHong));
+  }catch(e){return}
+  const tabGiu=new Map();
+  for(const key of ks){
+    const cat=key.slice(dau.length),p=cat.indexOf('|'),tab=cat.slice(0,p),id=cat.slice(p+1),k='so|'+id;
+    // tab kia còn mở thì tự nó lo; khoá luôn mã tab đó để hai tab mới không cùng nhận một bản nháp
+    if(tab!==SO2.tab){if(!tabGiu.has(tab))tabGiu.set(tab,await giuTab(tab));if(!tabGiu.get(tab))continue}
+    const d=doc(key);let dung=false;try{dung=(d?.v===1||d?.v===2)&&(d.j?!!readBook(d.j)&&Array.isArray(JSON.parse(d.j).st):d.req?.j===null)&&(!d.goc||!!readBook(d.goc))}catch(e){}
+    if(!dung){ // không hiểu được: cách ly nguyên văn, ghi xong và đọc lại đúng mới bỏ khoá cũ
+      const h=dauHong+cat;let bao;try{bao=JSON.stringify({t:Date.now(),nguyen:localStorage.getItem(key)});localStorage.setItem(h,bao)}catch(e){}
+      if(localStorage.getItem(h)===bao&&bao){localStorage.removeItem(key);SO2.hong.push(h)}else SO2.hong.push(key);
+      continue}
+    const s=so2St(k),dang=so2J(id);
+    if(so2Ban(k)||s.khoa||dang!==undefined&&dang!==so2Goc(k))continue; // để lại, lần mở sau xét tiếp
+    if(!d.req&&BOOT_ROWS.has(k)&&sameBookValue(readBook(d.j),readBook(BOOT_ROWS.get(k)))){localStorage.removeItem(key);continue}
+    // Đưa sổ về đúng lúc đang nhập dở; vòng lưu bình thường sẽ hỏi lại kết quả yêu cầu cũ rồi ghép với bản mới trên máy chủ.
+    const goc=d.goc??d.base;
+    const mc=BOOT_ROWS.get(k),mcAt=SO2.at.get(k); // bản máy chủ vừa tải: hỏi xong yêu cầu cũ thì hiện lại, không để màn hình giữ số cũ
+    if(goc)SNAP.set(k,JSON.stringify(readBook(goc)));
+    if(d.goc)BOOT_ROWS.set(k,d.goc);else BOOT_ROWS.delete(k);
+    if(d.at)SO2.at.set(k,d.at);else SO2.at.delete(k);
+    s.xoa=new Map(d.xoa||[]);s.xoaO=new Map(d.xoaO||[]);s.xoaSo=!!d.xoaSo;
+    if(d.req){s.req={y:{at:d.req.at},...d.req};if(mc&&mcAt&&mcAt!==d.at)s.treo={c:'so',id,j:mc,updated_at:mcAt}}
+    if(d.j)S.so[id]?installBook(id,readBook(d.j)):S.so[id]=JSON.parse(d.j,revive);else delete S.so[id];
+    if(d.j)normalizeBook(S.so[id]);
+    if(tab!==SO2.tab){ // chuyển chỗ: ghi bản đích, đọc lại đúng rồi mới bỏ bản nguồn; không ghi được thì dùng tiếp ngay khoá nguồn
+      if(so2GhiNhap(k))localStorage.removeItem(key);else s.khoa=key}
+    xong.push(id);
+  }
+  so2Ve();
+  if(xong.length){rerender();toast('Đã khôi phục phần nhập dở của sổ '+xong.join(', '));schedulePersist()}
 }
 /* ----- Lưu có kiểm tra phiên bản: không ghi đè thay đổi của người khác -----
    Trước đây mỗi lần lưu gửi nguyên bản ghi (upsert) → máy nào giữ bản cũ (vd. điện thoại để nền nhiều giờ rồi mở lại)
@@ -5628,6 +5995,7 @@ async function persistBatch(){
     if(OLD_MK.size&&(c==='classes'||c==='sess')&&OLD_MK.has(rowMk(c,id,j)))return; // không bao giờ xoá dữ liệu tháng chưa tải
     if(managed&&c!=='vp'&&!cur.has(k)&&REJ.get(k)!=='')dels.push(k);
   });
+  so2TruocGhi(ups,cur);
   if(!ups.length&&!dels.length&&!registrations.length){DIRTY=false;SAVE_ERR='';saveStatus();return}
   SAVING=true;saveVersion++;saveStatus();
   try{
@@ -5651,9 +6019,10 @@ async function persistBatch(){
     for(let i=0;i<ups.length;){
       const row=ups[i];
       if(row.c!=='so'){i++;continue}
-      if(await saveBook(row))soKick([row.id]);
+      if(await so2Luu(row))soKick([row.id]);
       ups.splice(i,1);
     }
+    for(let i=0;i<dels.length;)if(dels[i].startsWith('so|')){so2MatSo(dels[i]);dels.splice(i,1)}else i++;
     const delRows=dels.filter(k=>!skip.has(k)).map(k=>{const i=k.indexOf('|');return{c:k.slice(0,i),id:k.slice(i+1),j:null}});
     const rej=new Set([...await saveGuardedRows(ups.filter(u=>!skip.has(u.k))),...await sbUpsert(delRows),...skip]);
     // SNAP của các dòng đã lưu được đặt trong saveGuarded (có thể là bản đã gộp với người khác)
@@ -5728,19 +6097,17 @@ function watchMonths(){
 function applyRemote(recs,force){
   if(!recs.length)return false;const cur=force?null:collectAll();let changed=false,roles=false;const applied=[];
   recs.forEach(r=>{const k=r.c+'|'+r.id;
+    if(!force&&r.c==='so'&&(so2Ban(k)||SO2.st.get(k)?.xoaSo)){if(r.updated_at!==SO2.at.get(k))so2St(k).treo=r;return} // đang chờ kết quả / chờ người dùng chọn
     if(OLD_MK.size&&(r.c==='classes'||r.c==='sess')&&OLD_MK.has(rowMk(r.c,r.id,r.j)))return; // tháng chưa tải: bỏ qua, sẽ tải đủ khi chọn xem
     if(r.c==='dk'){queueRegistration(r);if(r.j&&stageRegistrations)schedulePersist();return}
     if(!force&&(r.j?SNAP.get(k)===r.j||BOOT_ROWS.get(k)===r.j||SRV_J.get(k)===r.j:!SNAP.has(k))){ // không có gì mới
       if(r.j&&r.updated_at&&(!SNAP_AT.get(k)||r.updated_at>SNAP_AT.get(k))){SNAP_AT.set(k,r.updated_at);SRV_J.set(k,r.j)}
+      if(r.c==='so'&&r.j&&BOOT_ROWS.get(k)===r.j)SO2.at.set(k,r.updated_at);
       return;
     }
     if(!force&&cur.has(k)&&cur.get(k).j!==(SNAP.get(k)??STARTUP_DEFAULTS.get(k))){
       if(r.c!=='so')return;
-      const local=readBook(cur.get(k).j),server=readBook(r.j);
-      const merged=mergeBook(readBook(SNAP.get(k)??STARTUP_DEFAULTS.get(k)),local,server);
-      if(merged===local)return; // Giữ nguyên khi thiếu mốc so sánh hoặc đổi tháng.
-      if(!sameBookValue(local,merged)){installBook(r.id,merged);changed=true}
-      SNAP.set(k,JSON.stringify(server));BOOT_ROWS.set(k,r.j);
+      if(so2HopNhat(k,r.id,r.j,r.updated_at)==='doi')changed=true;
       return;
     }
     let o=null;if(r.j){try{o=JSON.parse(r.j,revive)}catch(e){return}}changed=true;
@@ -5754,7 +6121,7 @@ function applyRemote(recs,force){
     STARTUP_DEFAULTS.delete(k);
     BOOT_ROWS.delete(k);
     if(r.j){
-      if(r.c==='so'){SNAP.set(k,JSON.stringify(o));BOOT_ROWS.set(k,r.j)}
+      if(r.c==='so'){SNAP.set(k,JSON.stringify(o));BOOT_ROWS.set(k,r.j);if(r.updated_at)SO2.at.set(k,r.updated_at);else SO2.at.delete(k)}
       else{SNAP.set(k,r.j);applied.push(k)}
       SRV_J.set(k,r.j);if(r.updated_at)SNAP_AT.set(k,r.updated_at);
     }else{SNAP.delete(k);SRV_J.delete(k);SNAP_AT.delete(k)}
@@ -5917,7 +6284,7 @@ loadRecords(BOOT.records);LAST_SYNC=maxTs(BOOT.records);S.me=S.real=BOOT.me;
 // Tháng cũ (chưa tải): khung giữ chỗ để ô chọn tháng vẫn liệt kê, và không ai sinh lại buổi / xoá dữ liệu thật.
 (BOOT.oldMonths||[]).forEach(mk=>{if(MK_RE.test(mk)&&!S.months[mk]&&!S.sess[mk]){S.months[mk]=[];S.sess[mk]=[];OLD_MK.add(mk)}});
 // Lần đồng bộ đầu có thể đọc lại các hàng vừa tải trong cửa sổ thời gian chồng lấn.
-BOOT.records.forEach(r=>{if(r.j&&r.c!=='dk'){const k=r.c+'|'+r.id;BOOT_ROWS.set(k,r.j);SRV_J.set(k,r.j);if(r.updated_at)SNAP_AT.set(k,r.updated_at)}});
+BOOT.records.forEach(r=>{if(r.j&&r.c!=='dk'){const k=r.c+'|'+r.id;BOOT_ROWS.set(k,r.j);SRV_J.set(k,r.j);if(r.updated_at){SNAP_AT.set(k,r.updated_at);if(r.c==='so')SO2.at.set(k,r.updated_at)}}});
 let lastInteraction=-Infinity,quietRenderTimer=null;
 for(const type of ['pointerdown','touchstart','keydown','wheel','scroll']){
   window.addEventListener(type,()=>{lastInteraction=performance.now()},{capture:true,passive:true});
@@ -5974,10 +6341,11 @@ function _rerenderQuiet(){
   lastRender=performance.now();
 }
 setInterval(pull,20000);
-const saveOnHide=()=>{if(DIRTY||saveTask)persist()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)saveOnHide();else pull()});
+const saveOnHide=()=>{if(SO2.roi)return;so2GhiNhapTat();if(DIRTY||saveTask)persist()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveOnHide();else{so2ThuLai();pull()}});
+window.addEventListener('online',()=>so2ThuLai());
 window.addEventListener('pagehide',saveOnHide);
-window.addEventListener('beforeunload',e=>{if(DIRTY||SAVING){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(!SO2.roi&&(DIRTY||SAVING||so2Giu()||so2Cho())){e.preventDefault();e.returnValue=''}});
 if(!S.settings.startAt&&BOOT.admin){S.settings.startAt=new Date()}
 $('#logoutBtn')?.addEventListener('click',()=>logout());
 // Đổi mật khẩu (nút trong ⚙️ Cài đặt). force=true: bắt buộc đặt ngay khi đăng nhập lần đầu – không đóng được
@@ -8810,7 +9178,7 @@ function hmUndo(h){
   }
   for(const {cls,stId} of entries){
     const so=S.so[cls];
-    if(so)so.st=so.st.filter(x=>x.id!==stId);
+    if(so){so2YXoa(cls,[stId],'hoan_tac_xep_lop');so.st=so.st.filter(x=>x.id!==stId)}
   }
   delete h.vao;delete h.vao2;schedP();rerender();toast('Đã hoàn tác – gỡ học sinh khỏi lớp');
 }
@@ -9162,8 +9530,8 @@ if(typeof quitModal==='function'&&!quitModal._pq){const _q=quitModal;window.quit
 function taiTuc(x){const C=classes().filter(c=>S.so&&S.so[c.ten]);
   openMd(`<h3>↩ Tái tục – ${esc(fullHS(x.q.st))}</h3><div class="fm"><label>Lớp học lại<select class="f h-lop" id="tt_c">${C.map(c=>`<option ${c.ten===x.cls?'selected':''} value="${esc(c.ten)}">${esc(c.ten)}</option>`).join('')}</select></label><label>Ngày học lại<input class="f" type="date" id="tt_d" value="${iso(NOW)}"></label></div>
    <div class="muted" style="font-size:12.5px">Học sinh trở lại danh sách lớp và sổ theo dõi, giữ mã HS và lịch sử học tập cũ.</div><div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tái tục</button></div>`);
-  Q$('#x').onclick=closeMd;Q$('#ok').onclick=()=>{const to=Q$('#tt_c').value,d=new Date(Q$('#tt_d').value+'T00:00');const st=x.q.st;x.so.quit=x.so.quit.filter(q=>q!==x.q);
-    if(to!==x.cls){(st.lopHist??=[]).push({lop:x.cls,den:VN(d),di:x.q.di||0,vang:x.q.vang||0,note:'Tái tục sang lớp mới'})}(st.taiTuc??=[]).push({date:d,lop:to,by:meNow()});(st.notes??=[]).push({t:`Tái tục ngày ${VN(d)} – lớp ${to}`,by:meNow(),at:new Date(NOW)});
+  Q$('#x').onclick=closeMd;Q$('#ok').onclick=()=>{const to=Q$('#tt_c').value,d=new Date(Q$('#tt_d').value+'T00:00');const st=x.q.st,cu=st.id;if(to!==x.cls){soIdMoi(S.so[to],st,to);so2YXoa(x.cls,[cu],'tai_tuc_lop_khac',{den:to,id_kia:String(st.id)})}x.so.quit=x.so.quit.filter(q=>q!==x.q);
+    if(to!==x.cls){(st.lopHist??=[]).push({lop:x.cls,den:VN(d),di:x.q.di||0,vang:x.q.vang||0,note:'Tái tục sang lớp mới'})}(st.taiTuc??=[]).push({date:d,lop:to,by:meNow(),nghi:{tu:x.q.date||'',ly:x.q.ly||'',loai:x.q.loai||''}});(st.notes??=[]).push({t:`Tái tục ngày ${VN(d)} – lớp ${to}`,by:meNow(),at:new Date(NOW)});
     S.so[to].st.push(st);S.so[to].st.sort((a,b)=>String(a.ten).localeCompare(String(b.ten),'vi'));schedP();closeMd();rerender();toast(`Đã tái tục ${fullHS(st)} – lớp ${to}`)}}
 /* ---- danh sách học sinh chuyển lớp ---- */
 if(VIEWS['kiem-tra-cl']&&!VIEWS['kiem-tra-cl']._pq){const f=VIEWS['kiem-tra-cl'];VIEWS['kiem-tra-cl']=function(el){const r=f.apply(this,arguments);try{
@@ -19405,6 +19773,7 @@ collectAll().forEach((v,k)=>{
   if(BOOT_ROWS.has(k))SNAP.set(k,v.j);
   else STARTUP_DEFAULTS.set(k,v.j);
 });
+window.vlsnHoiDangXuat=so2HoiDangXuat;so2KhoiDong();
 
 
 }
@@ -19424,6 +19793,7 @@ collectAll().forEach((v,k)=>{
         headers.set('Authorization','Bearer '+APP_SESSION.access_token);
       }
       const response=await fetch(url,{...init,headers});
+      if(response.status===429||response.status===503){const s=Number(response.headers.get('Retry-After'));window.vlsnChoToi=Date.now()+Math.min(300,s>0?s:0)*1000}
       if(response.status===401||response.status===403){
         try{
           const error=await response.clone().json();
