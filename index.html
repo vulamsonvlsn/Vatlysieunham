@@ -890,7 +890,8 @@ function renderNav(){
 function render(){devBar();renderNav();const v=view();$('#main').innerHTML=`<section class="view on" id="v-${v}"></section>`;VIEWS[v]($('#v-'+v));$('#main').scrollTop=render.keep?$('#main').scrollTop:0}
 window.addEventListener('hashchange',render);
 window.addEventListener('hashchange',()=>document.querySelectorAll('.wme-gear').forEach(g=>g.classList.toggle('on',location.hash==='#cai-dat')));
-let rerender=()=>{const main=$('#main'),y=main.scrollTop;renderNav();const v=view();VIEWS[v]($('#v-'+v));if(y||v!=='tong-quan')main.scrollTop=y};
+let rerender=()=>{const main=$('#main'),y=main.scrollTop;renderNav();const v=view(),box=$('#v-'+v);if(!box){render();return} // vừa đổi trang, khung trang mới chưa dựng
+  VIEWS[v](box);if(y||v!=='tong-quan')main.scrollTop=y};
 function devBar(){let b=$('#devBar');if(!b){b=document.createElement('div');b.id='devBar';document.body.appendChild(b)}
   $('.who').style.display='';whoOpts();
   b.style.display='none';return; // thanh nhắc chế độ nhà phát triển: tắt theo yêu cầu
@@ -5940,7 +5941,8 @@ function _rerenderQuiet(){
       }
     }
   }
-  renderNav();const v=view();VIEWS[v]($('#v-'+v));
+  renderNav();const v=view(),box=$('#v-'+v);if(!box){render();return}
+  VIEWS[v](box);
   for(const [selector,open] of details){
     const el=main.querySelector(selector);
     if(el)el.open=open;
