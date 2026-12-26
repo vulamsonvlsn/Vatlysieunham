@@ -9496,6 +9496,7 @@ const MAP={};Object.entries(P).forEach(([n,a])=>a.forEach(k=>MAP[k]=n));
 const nk=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
 function run(){if(typeof S==='undefined'||!S||!S.months)return;let ch=0;
   Object.values(S.months).flat().filter(Boolean).forEach(c=>{if(c.qlV===V)return;const k=nk(c.ten);let v;
+    if(c.ql){c.qlV=V;ch=1;return}                 /* đã có người chọn quản lý: giữ nguyên */
     if(/nguy/i.test(c.coso||''))v='';            /* Nguyên Hồng: chưa giao */
     else if(Object.prototype.hasOwnProperty.call(MAP,k))v=MAP[k];
     else if(k==='HS8ONL3')v='';                   /* chưa giao */
