@@ -737,12 +737,15 @@ if(!PROD){
 
 }
 // if(!PROD)addSeries({ten:'Ôn tập khối 11 (cố định)'});
+// ngày kết thúc mặc định của lịch cố định: cuối tháng sau
+const cuoiThangSau=d=>iso(new Date(d.getFullYear(),d.getMonth()+2,0));
 function addSeries(o){
+  if(!(o.den>=day0(o.tu))){toast('Ngày kết thúc phải từ ngày bắt đầu trở đi');return null}
   const s={id:nid('sr'),...o};S.series.push(s);
   for(let d=day0(o.tu);d<=o.den;d=addD(d,1)){o.lich.filter(l=>l.thu===thuOf(d)).forEach(l=>{
     if(o.skip&&+day0(o.skip)===+d)return;
     S.kem.push({id:nid('ks'),type:'kemnhom',series:s.id,hinh:o.hinh||'Offline',ten:`${o.ten} · ${fd(d)}`,lam:o.lam,giao:o.giao,date:new Date(d),bd:l.bd,kt:l.kt,han:hanTheoCa(d,l.bd,l.kt),hs:[],noidung:o.noidung||'',vdTruoc:o.vdTruoc||'',nhanxet:'',
-      state:d<day0(NOW)?(d.getDate()%3?'Đã duyệt':null):null})})}
+      state:null})})}
   return s;
 }
 
@@ -1742,7 +1745,7 @@ function seriesModal(k){
   const d=k.date||day0(NOW);
   openMd(`<h3>Chuyển thành lịch kèm nhóm cố định</h3><p class="muted" style="margin:0">Web tự sinh các buổi kèm theo lịch này, mỗi buổi là một việc có báo cáo riêng. Buổi "${esc(k.ten)}" giữ nguyên.</p>
    <div class="fm"><label class="full">Tên nhóm kèm<input class="f" id="s_ten" value="${esc(k.ten.replace(/\s*[\(–-].*$/,''))}"></label>
-    <label>Trợ giảng phụ trách<select class="f" id="s_lam">${opts(isCmLead()?TAs.filter(cmPerson):TAs,k.lam)}</select></label><label>Áp dụng đến ngày<input class="f" type="date" id="s_den" value="2026-12-31"></label>
+    <label>Trợ giảng phụ trách<select class="f" id="s_lam">${opts(isCmLead()?TAs.filter(cmPerson):TAs,k.lam)}</select></label><label>Áp dụng đến ngày<input class="f" type="date" id="s_den" value="${cuoiThangSau(new Date(Math.max(d,NOW)))}"></label>
     <div class="fld full">Buổi kèm trong tuần<div id="m_sess">${sessRow({thu:thuOf(d),bd:k.bd||'18:10',kt:k.kt||'19:40'})}</div><div><button class="btn sm" id="m_addS" type="button">＋ Thêm buổi trong tuần</button></div></div></div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Tạo lịch cố định</button></div>`);
   bindSess();$('#m_addS').onclick=()=>{$('#m_sess').insertAdjacentHTML('beforeend',sessRow({thu:'T2',bd:'18:10',kt:'19:40'}));bindSess()};$('#x').onclick=closeMd;
@@ -1786,7 +1789,7 @@ function newKem(type,pre){
    <label class="fld full">Nội dung kèm <span>(không bắt buộc)</span><textarea class="f" id="n_nd" rows="2" placeholder="VD: Ôn phương trình sóng – 3 dạng bài; chữa đề KT 15p"></textarea></label>
    <label class="fld full">Vấn đề trước khi kèm <span>(không bắt buộc)</span><textarea class="f" id="n_v1" rows="2" placeholder="Học sinh đang vướng gì, vì sao cần kèm"></textarea></label>
    ${nhom?`<label class="full row" style="flex-direction:row;gap:8px;align-items:center"><span class="sw"><input type="checkbox" id="n_fix"><span></span></span>Lặp lại theo lịch cố định hằng tuần</label>
-   <label id="n_denW" style="display:none">Áp dụng đến ngày<input class="f" id="n_den" type="date" value="2026-12-31"></label>`:''}
+   <label id="n_denW" style="display:none">Áp dụng đến ngày<input class="f" id="n_den" type="date" value="${cuoiThangSau(addD(NOW,1))}"></label>`:''}
    <div class="full muted" style="font-weight:400;font-size:12.5px"><span id="n_due"></span>. Trợ giảng thấy việc ngay trên điện thoại.</div></div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Giao việc</button></div>`);
   const box=$('#md .hs-box');
