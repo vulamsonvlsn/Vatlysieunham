@@ -14252,7 +14252,7 @@ function hbSameProgram(c,other){
   function keyFor(c,so,h,i){
     const book=bookOf(c),row=so.st.indexOf(h);
     if(!book||row<0)return '';
-    const key=hbKey(book,SO_TAB,row+4,i+4);
+    const key=hbKey(book,tabOf(soAttendanceMonth(so)),row+4,i+4);
     HBMAP[key]={st:h,i};
     return key;
   }
