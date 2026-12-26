@@ -527,8 +527,24 @@ function leaveApp(signOut=false, nextEmail=''){
 }
 async function onSession(session){
   if(!APP_SESSION){if(session)await boot();return}
-  if(sessionEmail(session)===sessionEmail(APP_SESSION)){APP_SESSION=session;return}
+  if(sessionEmail(session)===sessionEmail(APP_SESSION)){APP_SESSION=session;if($L('#phienHet')){$L('#phienHet').remove();window.flushPersistNow()}return}
   if(session)await leaveApp(false,sessionEmail(session));
+}
+// Máy chủ trả 401: thử làm mới phiên; không được thì báo rõ, vì mọi thay đổi từ lúc này chưa được lưu.
+let phienTask=null;
+function phienHetHan(){
+  if(!APP_SESSION||phienTask||$L('#phienHet'))return;
+  phienTask=SBC.auth.refreshSession().then(async({data,error})=>{
+    if(data?.session)return onSession(data.session);
+    if(error?.name==='AuthRetryableFetchError')return; // mất mạng, không phải hết phiên
+    await SBC.auth.signOut({scope:'local'}); // xoá phiên hỏng để tab mới hiện màn hình đăng nhập
+    const box=document.createElement('div');
+    box.id='phienHet';box.setAttribute('role','alert');
+    box.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483001;background:#B3261E;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;font-weight:600';
+    box.innerHTML='<span>Phiên đăng nhập đã hết hạn. Thay đổi mới chưa được lưu, đừng đóng trang này.</span><button type="button" class="btn" style="color:#B3261E">Đăng nhập lại</button>';
+    box.querySelector('button').onclick=()=>window.open(location.pathname,'_blank');
+    document.body.append(box);
+  }).catch(e=>console.warn('làm mới phiên',e)).finally(()=>{phienTask=null});
 }
 const msgOf=e=>String(e?.message||e||'').replace(/^Error: /,'');
 function screen(id){['login','booting'].forEach(x=>$L('#'+x).style.display=x===id?'flex':'none');$L('#app').style.display=id==='app'?'grid':'none'}
@@ -19414,6 +19430,7 @@ collectAll().forEach((v,k)=>{
           if(vlsnIsOldBuild(error))window.vlsnOldBuild?.();
         }catch{}
       }
+      if(response.status===401&&target.pathname.startsWith('/rest/v1/'))phienHetHan();
       return response;
     }}
   });
