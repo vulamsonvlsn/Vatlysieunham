@@ -1971,7 +1971,7 @@ VIEWS['bao-cao']=el=>{
   if(BC.tab==='gv'){const months=[...new Set([...Object.keys(S.months)])].sort();
     el.innerHTML=head('Báo cáo tháng – Giáo viên','Sĩ số từng lớp giáo viên phụ trách, so với tháng trước. % chăm sóc tự tính từ sổ theo dõi của từng lớp.',`<select class="f" id="bm" aria-label="Chọn tháng">${months.map(k=>`<option value="${k}" ${k===BC.month?'selected':''}>Tháng ${+k.slice(5)}/${k.slice(0,4)}</option>`).join('')}</select>`)+(canTA?bcTabs():'');
     gvReport(el,BC.month);bindBcTabs(el);el.querySelectorAll('.csi').forEach(i=>i.onchange=()=>{(S.cs[BC.month]??={})[i.dataset.c]=i.value===''?'':+i.value;rerender()});$('#bm').onchange=e=>{BC.month=e.target.value;rerender()};return}
-  const bsc=scopes('baocao',me);let rows=monthReport(BC.month).filter(r=>(!isCmLead()||cmPerson(r.ten))&&(mgr||bsc.has('all')||r.ten===me||byName[r.ten]?.dandat===me||((bsc.has('online')||bsc.has('offline'))&&classes().some(c=>c.ta.includes(r.ten)&&clsInScope(c,bsc)))));
+  const bsc=scopes('baocao',me);let rows=monthReport(BC.month).filter(r=>(!isCmLead()||cmPerson(r.ten))&&(mgr||bsc.has('all')||r.ten===me||byName[r.ten]?.dandat===me||((bsc.has('online')||bsc.has('offline'))&&(S.months[BC.month]||classes()).some(c=>c.ta.includes(r.ten)&&clsInScope(c,bsc)))));
   if(BC.q)rows=rows.filter(r=>r.ten.toLowerCase().includes(BC.q.toLowerCase()));
   rows.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'));
   const [y,m]=BC.month.split('-').map(Number);const isCur=y===NOW.getFullYear()&&m===NOW.getMonth()+1;
@@ -1991,7 +1991,7 @@ VIEWS['bao-cao']=el=>{
     <tr class="g2"><th class="n c-truc">Ca</th><th class="c-truc">Chưa xong</th><th class="n c-truc">Lương</th><th class="n c-kem">Ca</th><th class="n c-kem">Giờ</th><th class="n c-kem">Số HS</th><th class="c-kem">Chưa xong</th><th class="n c-kem">Lương</th><th class="n c-gs">Buổi</th><th class="n c-gs">Giờ</th><th class="c-gs">Chưa xong</th><th class="n c-gs">Lương</th><th class="c-man">Lớp (%)</th><th class="n c-man">Thưởng/phạt</th><th class="n c-man">Đề</th><th class="c-man">Chưa xong</th><th class="c-dt">Có mặt</th><th class="c-dt">Học bù</th><th class="n c-phat">Nộp muộn</th><th class="n c-phat" title="Nhập từ phần mềm chấm công">Đi muộn</th><th class="n c-phat">Thiếu CM</th><th class="n c-phat">Tiền phạt</th></tr>
    </thead><tbody>
    ${rows.map(r=>{const P=r.pay,lv=capOf(r.ten),money=v=>P?(v?vnd(v):'0đ'):'<span class="muted">—</span>';
-     const csCls=classes().filter(c=>c.ta.includes(r.ten));
+     const csCls=(S.months[BC.month]||classes()).filter(c=>c.ta.includes(r.ten));
      return `<tr><td class="stk"><button class="lnk" data-det="${esc(r.ten)}">${esc(r.ten)}</button><div style="font-size:11.5px;margin-top:2px">${lv?`<span class="chip">Cấp ${lv}</span>`:'<span class="muted">Chưa phân cấp</span>'} <span class="muted">${esc(byName[r.ten]?.dandat?'· '+short(byName[r.ten].dandat):'')}</span></div></td>
      <td class="n"><b>${r.truc.ok}</b></td><td>${no(r.truc.no)}</td><td class="n pay">${money(P?.truc)}</td>
      <td class="n"><b>${r.kem.ok-r.kem.vang}</b>${r.kem.vang?`<sup title="${r.kem.vang} buổi không có học sinh đến – không tính">−${r.kem.vang}</sup>`:''}</td><td class="n">${n1(r.kem.gio)}${r.kem.est?'<sup title="Có ca cũ không ghi giờ – tạm tính 1,5 giờ">*</sup>':''}</td><td class="n">${r.kem.hs}${r.kem.cap?`<sup title="Đã trừ ${r.kem.cap} học sinh vượt mức kèm nhóm online">↓</sup>`:''}</td><td>${no(r.kem.no)}</td><td class="n pay">${money(P?.kem)}${P?.warn.length?`<sup title="${esc([...new Set(P.warn)].join('; '))}">⚠</sup>`:''}</td>
@@ -2637,7 +2637,7 @@ function payOf(r,mk){
       if(lv===1&&(it.type==='kemnhom'||n>1))P.warn.push('Cấp 1 chỉ kèm 1–1');}
     else if(it.type==='giasu'){P.gs+=(PAY.gs[lv]||0)*hoursOf(it);if(lv<2)P.warn.push('Gia sư chỉ dành cho cấp 2–3 đã đạt yêu cầu')}
   });
-  classes().filter(c=>c.ta.includes(r.ten)).forEach(c=>{const a=csAmount(csPct(mk,c),c.khoi);if(a==null)return;let v=a;if(v>0&&lv>=2&&(c.siso||0)>30)v*=2;if(PAY.csChia&&c.ta.length>1)v/=c.ta.length;P.cs+=v});
+  (S.months[mk]||classes()).filter(c=>c.ta.includes(r.ten)).forEach(c=>{const a=csAmount(csPct(mk,c),c.khoi);if(a==null)return;let v=a;if(v>0&&lv>=2&&(c.siso||0)>30)v*=2;if(PAY.csChia&&c.ta.length>1)v/=c.ta.length;P.cs+=v});
   const dm=+(S.manual[mk]?.[r.ten]?.dm||0);const cm=r.cm;
   P.phat=r.late*PAY.nopMuon+dm*PAY.diMuon+(lv===2?cm.thieu*PAY.thieuCM:0);P.dm=dm;
   P.tong=P.truc+P.kem+P.gs+P.cs-P.phat;return P;
@@ -13321,7 +13321,7 @@ if(typeof memberModal==='function'&&!memberModal._gv){const _mm=memberModal;memb
 {const f=VIEWS['thanh-vien'];if(f&&!f._gv){VIEWS['thanh-vien']=function(el){const r=f.apply(this,arguments);try{el.querySelectorAll('[data-pf]').forEach(b=>{const g=capGV(b.dataset.pf);if(g&&!b.nextElementSibling?.classList?.contains('gvlv'))b.insertAdjacentHTML('afterend',` <span class="chip gvlv" title="${esc_(GV_LV_DESC[g])}">GV cấp ${g} · ${esc_(GV_LV[g].replace('Giáo viên ',''))}${g===4&&byName[b.dataset.pf]?.cosoPT?' · '+esc_(byName[b.dataset.pf].cosoPT):''}</span>`)})}catch(e){}return r};VIEWS['thanh-vien']._gv=1}}
 // lương: cấp 1 kèm HS lớp mình không tính; cấp 2+ kèm HS & kèm nhóm không tính
 if(typeof payOf==='function'&&!payOf._gv){const _po=payOf;payOf=function(r,mk){const g=capGV(r?.ten);if(!g||!r)return _po.apply(this,arguments);
-  const own=new Set(classes().filter(c=>c.gv===r.ten).map(c=>c.ten));
+  const own=new Set((S.months[mk]||classes()).filter(c=>c.gv===r.ten).map(c=>c.ten));
   const free=it=>(it.type==='kemhs'||it.type==='kemnhom')&&(g>=2||(it.type==='kemhs'&&(it.hs||[]).length&&it.hs.every(h=>!h.moi&&own.has(h.lop))));
   const P=_po.call(this,{...r,list:r.list.filter(it=>!free(it))},mk);if(P){const n=r.list.filter(it=>free(it)&&done(st(it))).length;if(n)P.warn=[...(P.warn||[]),`${n} ca kèm không tính lương (${GV_LV[g]})`]}return P};payOf._gv=1}
 {const SEED={'Nguyễn Toàn Thắng':1,'Đinh Thị Kim Oanh':2,'Trịnh Hà My':2,'Vũ Lam Sơn':3,'Đinh Tuấn Anh':3,'Vũ Đức Dũng':3,'Mai Tài Long':3,'Nguyễn Ngọc Linh':3,'Dương Minh Hiếu':3,'Trần Quang Quý':4};
