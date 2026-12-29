@@ -4096,25 +4096,60 @@ function hbModal(c,st,i){
 // ---------- chuyển lớp: dữ liệu đi theo học sinh, điểm danh ghi rõ số buổi ở từng lớp ----------
 S.soPend=S.soPend||{};
 function moveRec(c,so,st,den){const A=st.att.filter(a=>a&&a!=='cu'&&a!=='new');return {lop:c.ten,den,di:A.filter(a=>a==='x'||a==='xm').length,vang:A.filter(a=>a==='v'||a==='p').length,muon:A.filter(a=>a==='xm').length,days:[...so.days],att:[...st.att]}}
+/* 29/12: kết quả học tập đi theo TÊN BÀI, không theo vị trí cột – mỗi lớp xếp thứ tự bài khác nhau.
+   Bài lớp mới không có (hoặc chưa ghi tên bài) thì giữ ở lopHist[].kq, hiện trong mục "Kết quả ở lớp cũ". */
+const KQ_NHOM=[['bt','btNd','BTVN'],['k15','k15Nd','KT 15p lần'],['k50','k50Nd','KT 50p'],['vg','vgDay','Vở ghi']];
+const BAI_BO=new Set('btvn kt kiem tra phut 15p 50p 15 50 hien tuong dong cua ve va phan'.split(' '));
+function baiTach(t){const x=String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();const so=(x.match(/\bbai\s*(\d+)/)||[])[1]||'';
+  return {so,tu:[...new Set(x.replace(/\bbai\s*\d+/g,' ').split(/[^a-z0-9]+/).filter(w=>w&&w!=='bai'&&!BAI_BO.has(w)))]}}
+function cungBai(a,b){const A=baiTach(a),B=baiTach(b);if(A.so&&B.so&&A.so!==B.so)return false;
+  if(!A.tu.length||!B.tu.length)return !!A.so&&A.so===B.so;
+  const [n,l]=A.tu.length<=B.tu.length?[A.tu,B.tu]:[B.tu,A.tu];return n.every(w=>l.includes(w))&&(n.length>1||n.length===l.length)}
+// Tên bài từng cột: tên ghi trong sổ, chưa ghi thì lấy theo lộ trình như phiếu gửi phụ huynh
+function kqTen(c){const so=S.so[c?.ten]||{};let BD=[],KD={k15:[],k50:[]};try{BD=btDates(c);KD=ktDates(c)}catch(e){}
+  const t=(k,n,L)=>Array.from({length:Math.max(n,(so[k]||[]).length)},(_,i)=>String(so[k]?.[i]||L?.[i]?.nd||'').trim());
+  return {bt:t('btNd',5,BD),k15:t('k15Nd',4,KD.k15),k50:t('k50Nd',1,KD.k50),vg:t('vgDay',10)}}
+const kqCo=(f,x)=>f==='vg'?!!String(x??'').trim():!!x&&(f==='bt'?['p','nx','mn']:['d','l','nx','nxl']).some(k=>String(x[k]??'').trim());
+// Mỗi kết quả của học sinh: đang ở cột j lớp cũ, sang cột to lớp mới ('' = giữ ở mục kết quả lớp cũ)
+function kqGhep(c,d,st){const A=kqTen(c),B=kqTen(d),R=[];
+  KQ_NHOM.forEach(([f])=>{const trong=!A[f].some(Boolean)&&!B[f].some(Boolean),dung=new Set();
+    (st[f]||[]).forEach((x,j)=>{if(!kqCo(f,x))return;const nd=A[f][j]||'';
+      const U=trong?(j<B[f].length?[j]:[]):nd?B[f].map((t,i)=>i).filter(i=>B[f][i]&&(f==='vg'?B[f][i]===nd:cungBai(nd,B[f][i]))):[];
+      const to=U.length===1&&!dung.has(U[0])?U[0]:'';if(to!=='')dung.add(to);R.push({f,j,nd,to,x})})});
+  return {R,B}}
+function kqDat(st,{R,B}){const link=st.vgLink;if(link)st.vgLink=[];
+  KQ_NHOM.forEach(([f])=>{if(!Array.isArray(st[f]))return;
+    st[f]=B[f].map(()=>f==='vg'?'':f==='bt'?{p:'',m:false,mn:'',nx:''}:{d:'',l:'',nx:'',nxl:''});
+    R.filter(r=>r.f===f&&r.to!=='').forEach(r=>{st[f][r.to]=r.x;if(f==='vg'&&link?.[r.j])st.vgLink[r.to]=link[r.j]})});
+  // "New" = bài giao trước khi em vào lớp cũ, không phải kết quả
+  return R.filter(r=>r.to===''&&!(r.f==='bt'&&/^new$/i.test(r.x.p)&&!r.x.nx)).map(r=>({f:r.f,j:r.j,nd:r.nd,x:r.x,...(r.f==='vg'&&link?.[r.j]?{link:link[r.j]}:{})}))}
+const kqNhan=r=>r.f==='k50'?'KT 50p':`${KQ_NHOM.find(n=>n[0]===r.f)[2]} ${r.j+1}`;
+const kqDiem=r=>r.f==='vg'?String(r.x):r.f==='bt'?(r.x.p===''?(r.x.nx?'':'chưa nộp'):r.x.p+(numV(r.x.p)!=null?'%':'')):[r.x.d!==''?String(r.x.d).replace('.',',')+' điểm':'',r.x.l!==''&&r.x.l!=null?'kiểm tra lại '+String(r.x.l).replace('.',','):''].filter(Boolean).join(' · ');
+const kqNx=r=>r.f==='vg'?'':[r.x.nx,r.x.nxl].filter(Boolean).join(' · ');
+function kqBang(to,{R,B}){if(!R.length)return '<div class="muted">Học sinh chưa có kết quả tháng này.</div>';const thieu=R.filter(r=>r.to==='').length;
+  return `<h4 style="margin:12px 0 6px">Kết quả học tập sang lớp ${esc(to)}</h4><div class="tw"><table class="ptab"><thead><tr><th>Ở lớp cũ</th><th>Kết quả</th><th>Sang cột</th></tr></thead><tbody>${R.map(r=>`<tr${r.to===''?' style="background:#FFF6DD"':''}><td><b>${kqNhan(r)}</b><div class="muted" style="font-size:12px">${esc(r.nd||'chưa ghi tên bài')}</div></td><td>${esc(kqDiem(r))}<div class="muted" style="font-size:12px">${esc(kqNx(r).slice(0,60))}${kqNx(r).length>60?'…':''}</div></td><td><select class="f" data-kq="${r.f}|${r.j}" aria-label="Cột nhận ${kqNhan(r)}"><option value="">Giữ ở "Kết quả ở lớp cũ"</option>${B[r.f].map((t,i)=>`<option value="${i}"${r.to===i?' selected':''}>${kqNhan({f:r.f,j:i})}${t?' – '+esc(t):' – chưa ghi tên bài'}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>${thieu?`<div class="muted" style="font-size:12.5px">${thieu} kết quả chưa tìm thấy bài tương ứng ở lớp ${esc(to)} (dòng vàng). Chọn cột nếu biết, hoặc để nguyên: kết quả vẫn xem được trong hồ sơ học sinh.</div>`:''}`}
+function kqCuHtml(st){return (st.lopHist||[]).filter(h=>h.kq?.length).map(h=>`<h4 style="margin:16px 0 6px">Kết quả ở lớp ${esc(h.lop)} <span class="muted" style="font-weight:500">– bài lớp hiện tại không có</span></h4><div class="tw"><table class="ptab"><thead><tr><th>Bài</th><th>Nội dung</th><th class="n">Kết quả</th><th>Nhận xét</th></tr></thead><tbody>${h.kq.map(r=>`<tr><td><b>${kqNhan(r)}</b></td><td>${esc(r.nd||'—')}</td><td class="n">${esc(kqDiem(r)||'—')}</td><td>${esc(kqNx(r)||'—')}</td></tr>`).join('')}</tbody></table></div>`).join('')}
 function moveModal(c,st){const so=S.so[c.ten],r=moveRec(c,so,st,'');const L=classes().filter(x=>x.ten!==c.ten).sort((a,b)=>(a.khoi===c.khoi?0:1)-(b.khoi===c.khoi?0:1)||a.ten.localeCompare(b.ten,'vi',{numeric:true}));
   openMd(`<h3>⇄ Chuyển lớp – ${esc(fullHS(st))}</h3>
    <div class="pwarn" style="background:#F4F7EF;border-color:var(--line);color:var(--ink);font-weight:500">Ở lớp <b>${esc(c.ten)}</b> đến nay: đi học <b>${r.di}</b> buổi · vắng ${r.vang}${r.muon?' · muộn '+r.muon:''}. Số buổi này được ghi lại theo lớp ${esc(c.ten)} khi sang lớp mới.</div>
    <div class="fm"><label>Chuyển sang lớp<select class="f" id="mv_to"><option value="">— Chọn lớp —</option>${L.map(x=>`<option value="${esc(x.ten)}">${esc(x.ten)}${x.khoi===c.khoi?'':' (khối '+x.khoi+')'}${S.so[x.ten]?'':' – chưa có sổ web'}</option>`).join('')}</select></label>
    <label>Ngày chuyển<input class="f" type="date" id="mv_d" value="${iso(NOW)}"></label>
-   <label class="full">Ghi chú<input class="f" id="mv_n" placeholder="VD: đổi lịch học, phụ huynh xin chuyển"></label></div>
-   <div class="muted" style="font-size:12.5px">Chuyển cùng học sinh: điểm danh (ghi rõ buổi học ở lớp cũ), BTVN, điểm kiểm tra, nhận xét, học bù, lý do nghỉ, các buổi kèm. Sổ lớp ${esc(c.ten)} giữ dòng "đã chuyển lớp" để tra lại và hoàn tác được.</div>
+   <label class="full">Ghi chú<input class="f" id="mv_n" placeholder="VD: đổi lịch học, phụ huynh xin chuyển"></label></div><div id="mv_kq"></div>
+   <div class="muted" style="font-size:12.5px">Chuyển cùng học sinh: điểm danh (ghi rõ buổi học ở lớp cũ), BTVN, điểm kiểm tra, nhận xét (xếp theo đúng tên bài của lớp mới), học bù, lý do nghỉ, các buổi kèm. Sổ lớp ${esc(c.ten)} giữ dòng "đã chuyển lớp" để tra lại và hoàn tác được.</div>
    <div class="row" style="justify-content:flex-end"><button class="btn" id="x">Hủy</button><button class="btn pri" id="ok">Chuyển lớp</button></div>`);
+  let G=null;$('#mv_to').onchange=()=>{const to=$('#mv_to').value;G=S.so[to]?kqGhep(c,classes().find(x=>x.ten===to),st):null;$('#mv_kq').innerHTML=G?kqBang(to,G):'';
+    document.querySelectorAll('#mv_kq [data-kq]').forEach(e=>e.onchange=()=>{const [f,j]=e.dataset.kq.split('|'),r=G.R.find(r=>r.f===f&&r.j===+j);r.to=e.value===''?'':+e.value;e.closest('tr').style.background=r.to===''?'#FFF6DD':''})};
   $('#x').onclick=closeMd;
-  $('#ok').onclick=()=>{const to=$('#mv_to').value;if(!to){toast('Chọn lớp chuyển sang');return}const d=new Date($('#mv_d').value+'T00:00');const den=fd(d)+'/'+d.getFullYear();
+  $('#ok').onclick=()=>{const to=$('#mv_to').value;if(!to){toast('Chọn lớp chuyển sang');return}const trung=G&&G.R.find((r,i)=>r.to!==''&&G.R.some((q,k)=>k<i&&q.f===r.f&&q.to===r.to));if(trung){toast(`Hai kết quả cùng vào cột ${kqNhan({f:trung.f,j:trung.to})} – chọn lại một cột`);return}const d=new Date($('#mv_d').value+'T00:00');const den=fd(d)+'/'+d.getFullYear();
     const rec=moveRec(c,so,st,den);rec.note=$('#mv_n').value.trim();
     so.st=so.st.filter(x=>x!==st);const snap=JSON.parse(JSON.stringify(st));
     st.lopHist=[...(st.lopHist||[]),rec];rec.vaoCu=st.vao;st.vao=`${c.ten} sang từ ${fd(d)}`;
-    const T=S.so[to];let pend=false;
-    if(T){soIdMoi(T,st,to);
+    const T=S.so[to];let pend=false,dat=null;
+    if(T){soIdMoi(T,st,to);const kq=kqDat(st,G);if(kq.length)rec.kq=kq;dat=JSON.parse(JSON.stringify({bt:st.bt,k15:st.k15,k50:st.k50,vg:st.vg}));
       st.att=T.days.map((dd,i)=>dayNo(dd)&&dayNo(dd)<d.getDate()?'cu':'');T.st.push(st);T.st.sort((a,b)=>a.ten.localeCompare(b.ten,'vi'))}
     else{pend=true;(S.soPend[to]??=[]).push(st);((D.roster??={})[to]??=[]).push([st.id,st.ho,st.ten])}
     S.kem.forEach(k=>k.hs.forEach(h=>{if(h.sid===st.id)h.lop=to}));
-    (so.moved??=[]).push({st:snap,to,den,rec,pend,ref:st});
+    (so.moved??=[]).push({st:snap,to,den,rec,pend,ref:st,...(dat?{dat}:{})});
     closeMd();rerender();toast(pend?`Đã chuyển sang ${to} – lớp này chưa có sổ web, học sinh sẽ vào sổ khi làm sổ cho lớp`:`Đã chuyển ${fullHS(st)} sang ${to}`)}}
 // Mã học sinh phải chưa có trong sổ nhận, kể cả ở danh sách nghỉ/chuyển lớp: soPrune ẩn mọi em có mã nằm ở hai danh sách đó,
 // nên em chuyển A → B → A mà giữ mã cũ sẽ biến mất khỏi lớp A.
@@ -4126,7 +4161,7 @@ function moveUndo(c,j){const so=S.so[c.ten],m=so.moved[j],back=m.st,tid=String((
   else if(S.so[m.to]){const T=S.so[m.to];st=T.st.find(x=>x===m.ref)||T.st.find(x=>String(x.id)===tid); // sau khi tải lại trang, m.ref không còn là cùng một đối tượng
     if(!st){toast(`${fullHS(back)} không còn trong danh sách đang học của lớp ${m.to} – xử lý ở lớp ${m.to} trước`);return}
     // điểm lớp mới đã nhập thêm sau khi chuyển: không bỏ, giữ thành một dòng "đã chuyển lớp" ở lớp đó
-    giu=['bt','k15','k50','vg'].some(f=>so2MatGt(st[f],back[f],[],[],true).length)||(st.att||[]).some(a=>a&&a!=='cu'&&a!=='new');
+    giu=['bt','k15','k50','vg'].some(f=>so2MatGt(st[f],(m.dat||back)[f],[],[],true).length)||(st.att||[]).some(a=>a&&a!=='cu'&&a!=='new');
     if(giu){const den=fd(NOW)+'/'+NOW.getFullYear();(T.moved??=[]).push({st:JSON.parse(JSON.stringify(st)),to:c.ten,den,rec:{...moveRec({ten:m.to},T,st,den),note:'Hoàn tác chuyển lớp'},pend:false,ref:back})}
     else so2YXoa(m.to,[st.id],'hoan_tac_chuyen_lop',{den:c.ten,id_kia:String(back.id)});
     T.st=T.st.filter(x=>x!==st)}
@@ -4173,6 +4208,7 @@ function soProfile(c,st){
    <h4 style="margin:16px 0 6px">Điểm kiểm tra</h4>
    ${(()=>{const R_=[...st.k15.map((x,j)=>({x,lab:'KT 15p lần '+(j+1),nd:so.k15Nd?.[j]||''})),{x:st.k50[0],lab:'KT 50p',nd:so.k50Nd?.[0]||''}].filter(r=>r.x&&(r.x.d!==''||r.nd));const sc=v=>{const n=numV(v);return v===''||v==null?'—':`<b style="color:${colC[colKT(v)]||'inherit'}">${esc(String(v))}</b>`};
      return R_.length?`<div class="tw"><table class="ptab"><thead><tr><th>Bài</th><th>Nội dung kiểm tra</th><th class="n">Điểm lần 1</th><th>Nhận xét lần 1</th><th class="n">Điểm kiểm tra lại</th><th>Nhận xét lần 2</th></tr></thead><tbody>${R_.map(r=>`<tr><td><b>${r.lab}</b></td><td>${esc(r.nd||'—')}</td><td class="n">${sc(r.x.d)}</td><td>${esc(r.x.nx||'—')}</td><td class="n">${r.x.l!==''&&r.x.l!=null?sc(r.x.l):'<span class="muted">không kiểm tra lại</span>'}</td><td>${r.x.l!==''&&r.x.l!=null?esc(r.x.nxl||'—'):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted">Chưa có điểm kiểm tra.</div>'})()}
+   ${kqCuHtml(st)}
    <h4 style="margin:16px 0 6px">Kèm học sinh${tas.length?` <span class="muted" style="font-weight:500">– kèm bởi ${tas.map(n=>esc(short(n))).join(', ')}</span>`:''}</h4>
    ${K.length?`<div class="kbl">${[...K].sort((a,b)=>a.date-b.date).map((k,n)=>`<div class="kbi" data-it="${k.id}" role="button" tabindex="0"><div class="kbh"><b>Buổi ${n+1}</b><span class="muted">${fd(k.date)}${k.bd?' '+k.bd:''} · ${esc(short(k.lam||'—'))}${k.type==='kemnhom'?' · kèm nhóm':''}</span>${k.nguon?`<span class="chip ng">${NG_ICON[k.nguon]||''} ${esc(k.nguon)}</span>`:''}${mucChip(k)}${itemPill(k)}</div>
      <div class="kbg"><div><span>Kèm phần gì</span>${esc(k.noidung||'—')}</div><div><span>Vấn đề cần giải quyết</span>${esc(k.vdTruoc||'—')}</div><div><span>Đã giải quyết được</span>${esc(k.daXuLy||'—')}</div><div><span>Vấn đề còn lại</span>${esc(k.tonTai||'—')}</div></div></div>`).join('')}</div>`:'<div class="muted">Chưa có buổi kèm nào cho học sinh này.</div>'}
@@ -8309,7 +8345,8 @@ const curMon=MON(NOW);
 function histOf(c,st){const so=S.so[c.ten]||{days:[]},E=[];const full=fullHS(st);
   const add=(d,cat,ic,t,x)=>E.push({d,m:d?MON(d):curMon,cat,ic,t,x:x||''});
   if(st.vao)add(pDate(st.vao),'lop','🎓',`Vào học lớp <b>${esc((st.lopHist||[])[0]?.lop||c.ten)}</b>`);
-  (st.lopHist||[]).forEach((h,i)=>{const nx=(st.lopHist[i+1]?.lop)||c.ten;add(pDate(h.den),'lop','⇄',`Chuyển từ lớp <b>${esc(h.lop)}</b> sang <b>${esc(nx)}</b>`,`Ở lớp ${esc(h.lop)}: đi học ${h.di} buổi${h.vang?', vắng '+h.vang:''}${h.note?' · '+esc(h.note):''}`)});
+  (st.lopHist||[]).forEach((h,i)=>{const nx=(st.lopHist[i+1]?.lop)||c.ten;add(pDate(h.den),'lop','⇄',`Chuyển từ lớp <b>${esc(h.lop)}</b> sang <b>${esc(nx)}</b>`,`Ở lớp ${esc(h.lop)}: đi học ${h.di} buổi${h.vang?', vắng '+h.vang:''}${h.note?' · '+esc(h.note):''}`);
+    (h.kq||[]).forEach(r=>add(pDate(h.den),'hoc',r.f==='bt'?'✏️':'📝',`${kqNhan(r)} ở lớp ${esc(h.lop)}${r.nd?': '+esc(r.nd):''} – <b>${esc(kqDiem(r)||'—')}</b>`,esc(kqNx(r))))});
   (st.att||[]).forEach((a,i)=>{if(!a||a==='new'||a==='cu')return;const d=(typeof missDate==='function'?missDate(so,i):null);const nd=(so.dayNote&&so.dayNote[i])||'';
     const hb=st.hb&&st.hb[i];const lab=`buổi ${i+1}${typeof buoiLab==='function'?' ('+buoiLab(so,i)+')':''}`;
     if(a==='x')add(d,'hoc','✅',`Đi học ${lab}`,nd);
